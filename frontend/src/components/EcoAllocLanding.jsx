@@ -1,0 +1,234 @@
+import React, { useEffect, useState } from 'react';
+import {
+  ArrowRight,
+  ChartNoAxesCombined,
+  FileWarning,
+  Globe,
+  ShieldCheck,
+  Users,
+} from 'lucide-react';
+
+const powerCards = [
+  {
+    eyebrow: 'AI Intelligence',
+    title: 'AI incident extraction',
+    description:
+      'The AI engine converts WhatsApp messages and field notes into structured incidents (type, severity, people affected) in seconds.',
+    bullets: ['Works with unstructured text', 'Auto-tags severity and category', 'Fallback parser if AI fails'],
+    icon: <FileWarning size={18} />,
+  },
+  {
+    eyebrow: 'Coordination',
+    title: 'Volunteer assignment engine',
+    description:
+      'Automatically matches incidents to the best available volunteers using skills, proximity, and current workload.',
+    bullets: ['Skill-based matching', 'Availability-aware routing', 'Status lifecycle tracking'],
+    icon: <Users size={18} />,
+  },
+  {
+    eyebrow: 'Visibility',
+    title: 'Live operations map',
+    description:
+      'See coverage across districts in real time. Incidents and volunteers appear on one shared operational map.',
+    bullets: ['Incident + volunteer layers', 'Severity legend', 'Fast situational awareness'],
+    icon: <Globe size={18} />,
+  },
+  {
+    eyebrow: 'Impact',
+    title: 'Analytics & reporting',
+    description:
+      'Track response throughput, resolution rates, and community impact from a single analytics dashboard.',
+    bullets: ['Resolution KPIs', 'Trends over time', 'Channel attribution'],
+    icon: <ChartNoAxesCombined size={18} />,
+  },
+];
+
+const flowSteps = [
+  { title: 'Report Intake', subtitle: 'Citizen reports arrive from WhatsApp, field app, or manual web form with location context.' },
+  { title: 'AI Validation', subtitle: 'Gemini + fallback parser classify incident type, detect urgency, and estimate people affected.' },
+  { title: 'Response Assignment', subtitle: 'Matching engine selects the best volunteer by skills, reliability, and distance from incident.' },
+  { title: 'Live Resolution', subtitle: 'Command center tracks status transitions and closure metrics for audit-ready response logs.' },
+];
+
+function ImpactFlowLanding({ onEnter }) {
+  const [isScrolled, setIsScrolled] = useState(false);
+
+  useEffect(() => {
+    const onScroll = () => setIsScrolled(window.scrollY > 30);
+    window.addEventListener('scroll', onScroll);
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
+  return (
+    <div className="min-h-screen bg-[#060b26] text-slate-100">
+      <div className="pointer-events-none fixed inset-0 bg-[radial-gradient(circle_at_20%_10%,rgba(37,99,235,0.35),transparent_40%),radial-gradient(circle_at_80%_0%,rgba(14,165,233,0.18),transparent_35%)]" />
+
+      <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-20">
+        {/* Top nav (Credentia-like with shrink effect) */}
+        <nav
+          className={`sticky top-4 z-40 transition-all duration-300 ${
+            isScrolled
+              ? 'mx-auto max-w-5xl rounded-2xl border border-white/20 bg-white/10 backdrop-blur-xl px-5 h-14 shadow-2xl'
+              : 'h-16 px-1'
+          } flex items-center justify-between`}
+        >
+          <div className="flex items-center gap-3">
+            <img src="/smartresource-logo.svg" alt="Smart Resource logo" className="h-9 w-9 rounded-xl" />
+            <div className="leading-tight">
+              <div className="font-bold tracking-tight text-white">SMART RESOURCE</div>
+              <div className="text-xs text-slate-300 font-semibold">Response Platform</div>
+            </div>
+          </div>
+          <div className="hidden md:flex items-center gap-8 text-sm font-semibold text-slate-300">
+            <a href="#features" className="hover:text-white">Features</a>
+            <a href="#how" className="hover:text-white">How it works</a>
+            <a href="#orgs" className="hover:text-white">For agencies</a>
+          </div>
+          <div className="flex items-center gap-3">
+            <button onClick={onEnter} className="h-10 px-4 rounded-xl bg-gradient-to-r from-blue-500 to-cyan-400 text-white text-sm font-semibold hover:brightness-110 transition inline-flex items-center gap-2">
+              Open Dashboard <ArrowRight size={16} />
+            </button>
+          </div>
+        </nav>
+
+        {/* Hero */}
+        <section className="pt-20 sm:pt-28 text-center">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 text-cyan-200 text-xs font-semibold border border-white/20">
+            <ShieldCheck size={14} />
+            AI-enabled emergency response platform
+          </div>
+          <h1 className="mt-5 text-4xl sm:text-6xl font-extrabold tracking-tight leading-[1.05] max-w-5xl mx-auto text-white">
+            Verify fast. <span className="bg-gradient-to-r from-cyan-300 to-blue-400 bg-clip-text text-transparent">Respond smarter.</span>
+          </h1>
+          <p className="mt-5 text-base sm:text-lg text-slate-300 max-w-3xl leading-relaxed mx-auto">
+            Smart Resource converts incoming WhatsApp reports into structured incidents, routes volunteers automatically, and powers a live mission dashboard.
+          </p>
+          <div className="mt-7 flex flex-col sm:flex-row gap-3 justify-center">
+            <button onClick={onEnter} className="h-12 px-7 rounded-xl bg-gradient-to-r from-blue-500 to-cyan-400 text-white font-semibold hover:brightness-110 transition inline-flex items-center justify-center gap-2">
+              Get Started <ArrowRight size={18} />
+            </button>
+            <a href="#how" className="h-12 px-7 rounded-xl bg-white/5 border border-white/20 text-slate-100 font-semibold hover:bg-white/10 transition inline-flex items-center justify-center gap-2">
+              See how it works
+            </a>
+          </div>
+
+          <div className="mt-10 flex flex-wrap gap-3 text-sm font-semibold text-slate-200 justify-center">
+            <span className="px-3 py-1 rounded-full bg-white/5 border border-white/15">AI incident validation</span>
+            <span className="px-3 py-1 rounded-full bg-white/5 border border-white/15">Role-based access</span>
+            <span className="px-3 py-1 rounded-full bg-white/5 border border-white/15">Live map view</span>
+            <span className="px-3 py-1 rounded-full bg-white/5 border border-white/15">WhatsApp intake</span>
+          </div>
+        </section>
+
+        {/* What powers (Credentia-like) */}
+        <section id="features" className="mt-20">
+          <div className="max-w-3xl">
+            <div className="text-xs font-bold tracking-widest text-cyan-300 uppercase">What powers Smart Resource</div>
+            <h2 className="mt-3 text-3xl sm:text-4xl font-extrabold tracking-tight text-white">
+              Not just a dashboard — an operations engine
+            </h2>
+            <p className="mt-4 text-slate-300 leading-relaxed">
+              Built for command centers, NGOs, and municipal teams: verified intake, structured incident data, fast assignment, and measurable impact.
+            </p>
+          </div>
+
+          <div className="mt-8 grid grid-cols-1 md:grid-cols-2 gap-4">
+            {powerCards.map((c) => (
+              <article key={c.title} className="bg-white/5 border border-white/15 rounded-xl p-6 backdrop-blur-sm">
+                <div className="flex items-center gap-3">
+                  <div className="h-10 w-10 rounded-lg bg-blue-500/20 text-cyan-300 flex items-center justify-center border border-blue-300/30">
+                    {c.icon}
+                  </div>
+                  <div className="text-xs font-bold tracking-widest text-slate-300 uppercase">{c.eyebrow}</div>
+                </div>
+                <h3 className="mt-4 text-xl font-bold tracking-tight text-white">{c.title}</h3>
+                <p className="mt-2 text-sm text-slate-300 leading-relaxed">{c.description}</p>
+                <ul className="mt-4 space-y-2 text-sm text-slate-200">
+                  {c.bullets.map((b) => (
+                    <li key={b} className="flex items-start gap-2">
+                      <span className="mt-2 h-1.5 w-1.5 rounded-full bg-cyan-300" />
+                      <span>{b}</span>
+                    </li>
+                  ))}
+                </ul>
+              </article>
+            ))}
+          </div>
+        </section>
+
+        {/* Flow */}
+        <section id="how" className="mt-20">
+          <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-white">How it works (4 steps)</h2>
+          <p className="mt-3 text-slate-300 max-w-3xl">
+            End-to-end crisis workflow from first citizen alert to closure with traceable actions and measurable impact.
+          </p>
+
+          <div className="mt-7 hidden lg:flex items-center justify-between rounded-2xl border border-white/15 bg-white/5 px-8 py-5">
+            {flowSteps.map((s, idx) => (
+              <React.Fragment key={`${s.title}-line`}>
+                <div className="text-left max-w-[220px]">
+                  <p className="text-xs uppercase tracking-widest text-cyan-300 font-semibold">Step {idx + 1}</p>
+                  <p className="text-sm font-semibold text-white mt-1">{s.title}</p>
+                </div>
+                {idx < flowSteps.length - 1 && <ArrowRight size={18} className="text-slate-500" />}
+              </React.Fragment>
+            ))}
+          </div>
+
+          <div className="mt-7 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            {flowSteps.map((s, idx) => (
+              <div key={s.title} className="bg-white/5 border border-white/15 rounded-xl p-6 min-h-[170px]">
+                <div className="text-xs font-bold text-cyan-200 bg-cyan-500/10 border border-cyan-300/30 inline-flex px-2 py-1 rounded-full">
+                  Step {idx + 1}
+                </div>
+                <div className="mt-3 font-bold text-white">{s.title}</div>
+                <div className="mt-1 text-sm text-slate-300 leading-relaxed">{s.subtitle}</div>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        {/* For orgs */}
+        <section id="orgs" className="mt-16 bg-[#03071d] text-white rounded-2xl p-8 sm:p-10 border border-blue-900/50">
+          <div className="max-w-3xl">
+            <div className="text-xs font-bold tracking-widest text-white/60 uppercase">For agencies</div>
+            <h2 className="mt-3 text-3xl sm:text-4xl font-extrabold tracking-tight">Coordinate faster. Trust more.</h2>
+            <p className="mt-4 text-white/70 leading-relaxed">
+              Role-based access, audit-friendly incident lifecycle, and AI-assisted intake make it safer to operate at scale.
+            </p>
+          </div>
+          <div className="mt-8 grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="rounded-xl border border-white/10 bg-white/5 p-5">
+              <div className="font-bold">Operational control</div>
+              <div className="text-sm text-white/70 mt-2">Assign, track, and resolve incidents with clear ownership and status history.</div>
+            </div>
+            <div className="rounded-xl border border-white/10 bg-white/5 p-5">
+              <div className="font-bold">Safe intake</div>
+              <div className="text-sm text-white/70 mt-2">WhatsApp webhook with signature verification and optional shared-secret intake.</div>
+            </div>
+            <div className="rounded-xl border border-white/10 bg-white/5 p-5">
+              <div className="font-bold">Impact reporting</div>
+              <div className="text-sm text-white/70 mt-2">Track resolution rate, volunteer capacity, and people helped over time.</div>
+            </div>
+          </div>
+        </section>
+
+        {/* CTA */}
+        <section className="mt-16 text-center">
+          <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-white">Ready to run a live response command center?</h2>
+          <p className="mt-4 text-slate-300">Start with the dashboard now — auth + roles + WhatsApp intake are already wired.</p>
+          <div className="mt-7 flex flex-col sm:flex-row gap-3 justify-center">
+            <button onClick={onEnter} className="h-12 px-7 rounded-xl bg-gradient-to-r from-blue-500 to-cyan-400 text-white font-semibold hover:brightness-110 transition">
+              Enter Dashboard
+            </button>
+            <button className="h-12 px-7 rounded-xl bg-white/5 border border-white/20 text-slate-100 font-semibold hover:bg-white/10 transition">
+              Request a demo
+            </button>
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+}
+
+export default ImpactFlowLanding;

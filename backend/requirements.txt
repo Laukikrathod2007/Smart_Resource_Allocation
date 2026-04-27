@@ -1,0 +1,9 @@
+fastapi
+uvicorn[standard]
+sqlalchemy
+pydantic
+passlib[bcrypt]
+PyJWT
+psycopg2-binary
+geopy
+python-multipart

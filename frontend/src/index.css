@@ -1,0 +1,94 @@
+@import "tailwindcss";
+
+@theme {
+  /* Smart Resource Premium Dark Palette */
+  --color-primary: #3b82f6;
+  --color-primary-container: #1d4ed8;
+  --color-on-primary-container: #dbeafe;
+  
+  --color-brand-green: #008744;
+  --color-sidebar: #0f172a;
+  --color-background: #070b1f;
+  
+  --color-surface: #0f172a;
+  --color-surface-low: #111827;
+  --color-surface-container: #1f2937;
+  --color-border: #273349;
+  
+  --color-text-main: #e5e7eb;
+  --color-text-muted: #94a3b8;
+  
+  /* Status Colors */
+  --color-success: #10b981;
+  --color-warning: #f59e0b;
+  --color-error: #ef4444;
+  --color-info: #3b82f6;
+
+  --radius-sm: 0.375rem;
+  --radius-md: 0.5rem;
+  --radius-lg: 0.75rem;
+  --radius-xl: 1rem;
+  --radius-2xl: 1.5rem;
+
+  --shadow-modal: 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1);
+  --shadow-ambient: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+}
+
+@layer base {
+  body {
+    @apply bg-background text-text-main antialiased selection:bg-blue-600/30 selection:text-blue-100;
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  }
+}
+
+@layer components {
+  .sidebar-item {
+    @apply flex items-center gap-3 px-4 py-2.5 rounded-lg text-[13px] font-medium tracking-tight transition-colors hover:bg-slate-800 text-slate-300 hover:text-white;
+  }
+  
+  .sidebar-item.active {
+    @apply bg-blue-600 text-white shadow-lg shadow-blue-900/40;
+  }
+
+  .sidebar-section-title {
+    @apply px-4 mt-8 mb-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-500;
+  }
+
+  .stat-card {
+    @apply bg-slate-900/70 p-6 rounded-xl border border-slate-700 shadow-sm transition-shadow hover:shadow-md;
+  }
+
+  .glass-card {
+    @apply bg-slate-900/60 border border-slate-700 shadow-sm backdrop-blur-xl;
+  }
+
+  .premium-panel {
+    @apply bg-slate-900/65 border border-slate-700 rounded-xl shadow-sm backdrop-blur-xl;
+  }
+
+  .btn-primary {
+    @apply bg-blue-600 hover:bg-blue-500 text-white font-semibold rounded-xl transition-all shadow-lg shadow-blue-900/40 flex items-center justify-center gap-2;
+  }
+
+  .btn-secondary {
+    @apply bg-slate-900 border border-slate-700 text-slate-200 hover:bg-slate-800 font-semibold rounded-xl transition-all flex items-center justify-center gap-2;
+  }
+}
+
+/* Custom Scrollbar */
+::-webkit-scrollbar { width: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #e2e8f0; border-radius: 10px; }
+::-webkit-scrollbar-thumb:hover { background: #cbd5e1; }
+
+.custom-scrollbar::-webkit-scrollbar { width: 4px; }
+
+@keyframes pulse-soft {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.5; }
+}
+
+.animate-pulse-soft {
+  animation: pulse-soft 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
