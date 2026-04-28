@@ -6,13 +6,17 @@ const VolunteerList = ({ volunteers, tasks = [] }) => {
   return (
     <div className="space-y-4">
       <div className="bg-slate-900/75 border border-slate-700 rounded-xl p-5">
-        <h2 className="text-lg font-semibold text-slate-100">Goal: Uber-like intelligent volunteer assignment</h2>
+        <h2 className="text-lg font-semibold text-slate-100">Goal: Intelligent volunteer allocation for community support</h2>
         <p className="text-sm text-slate-300 mt-2">
           Matching Algorithm: <span className="font-semibold text-cyan-300">Match Score = Skill Match + Distance + Availability + Reliability</span>
         </p>
         <p className="text-sm text-slate-300 mt-2">
-          Top-matching volunteers receive automatic notifications with incident details and one-click acceptance.
+          Top-matching volunteers receive automatic notifications with support request details and one-click acceptance.
         </p>
+        <div className="mt-4 rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3">
+          <p className="text-xs uppercase tracking-widest text-emerald-200">Smart Matching Score</p>
+          <p className="text-sm text-slate-200 mt-1">This score prioritizes volunteers who are best suited to solve the request quickly and reliably.</p>
+        </div>
       </div>
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {volunteers.map((v) => {
@@ -70,7 +74,7 @@ const VolunteerList = ({ volunteers, tasks = [] }) => {
                   <div className="flex items-center gap-2">
                     <div className={`w-2 h-2 rounded-full ${isBusy ? 'bg-amber-500' : 'bg-emerald-500'}`} />
                     <span className="text-xs text-slate-400">
-                      {isBusy ? 'On assignment' : 'Ready for task'}
+                      {isBusy ? 'On active task' : 'Ready for support'}
                     </span>
                   </div>
                   <button className="text-slate-500 hover:text-slate-200 transition-colors">

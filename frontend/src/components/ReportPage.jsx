@@ -22,8 +22,8 @@ const ReportPage = ({
     <div className="p-8 mt-10">
       <div className="max-w-4xl">
         <div className="mb-10">
-          <h1 className="text-4xl font-bold text-slate-100 tracking-tight">Report Incident</h1>
-          <p className="text-slate-300 font-medium mt-1">Submit a new incident for volunteer assignment</p>
+          <h1 className="text-4xl font-bold text-slate-100 tracking-tight">Report Community Need</h1>
+          <p className="text-slate-300 font-medium mt-1">Submit a new support request for smart volunteer assignment</p>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
@@ -35,7 +35,7 @@ const ReportPage = ({
                   <input
                     value={reportTitle}
                     onChange={(e) => setReportTitle(e.target.value)}
-                    placeholder="Brief objective (e.g., Medical Emergency Sector 4)"
+                    placeholder="Brief need summary (e.g., Medicine needed near Ward 4)"
                     className="w-full h-12 bg-slate-800 border border-slate-700 rounded-xl px-4 text-sm text-slate-100 focus:ring-2 focus:ring-blue-500/40 outline-none transition-all"
                   />
                 </div>
@@ -45,7 +45,7 @@ const ReportPage = ({
                   <textarea
                     value={reportDescription}
                     onChange={(e) => setReportDescription(e.target.value)}
-                    placeholder="Provide full context, affected population count, and immediate requirements..."
+                    placeholder="Provide context, affected families, local landmark, and immediate requirements..."
                     className="w-full min-h-[160px] bg-slate-800 border border-slate-700 rounded-xl p-4 text-sm text-slate-100 focus:ring-2 focus:ring-blue-500/40 outline-none transition-all resize-none"
                   />
                 </div>
@@ -65,7 +65,7 @@ const ReportPage = ({
                     </select>
                   </div>
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-400 uppercase tracking-[0.2em] mb-2">Severity</label>
+                    <label className="block text-[11px] font-bold text-slate-400 uppercase tracking-[0.2em] mb-2">Urgency</label>
                     <select
                       value={reportSeverity}
                       onChange={(e) => setReportSeverity(e.target.value)}
@@ -86,7 +86,7 @@ const ReportPage = ({
                     className="w-full h-14 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-xl shadow-lg shadow-blue-100 flex items-center justify-center gap-3 transition-all disabled:opacity-50"
                   >
                     <Send size={18} />
-                    {isSubmitting ? 'Submitting...' : 'Submit Incident'}
+                    {isSubmitting ? 'Submitting...' : 'Submit Community Need'}
                   </button>
                 </div>
               </div>
@@ -100,13 +100,13 @@ const ReportPage = ({
                  <h2 className="text-xs font-bold text-slate-100 uppercase tracking-widest">AI Assist</h2>
               </div>
               <p className="text-xs text-slate-300 leading-relaxed mb-6 font-medium">
-                Use AI Field Agent for auto-extraction of severity, category, and suggested response priorities.
+                Use AI Community Intake to auto-extract urgency, category, and suggested volunteer routing.
               </p>
               <button
                 onClick={onOpenAgent}
                 className="w-full h-11 rounded-xl border border-blue-500/40 bg-blue-500/10 text-blue-300 text-xs font-semibold uppercase tracking-widest hover:bg-blue-500/20 transition-all"
               >
-                Open AI Agent
+                Open AI Intake
               </button>
             </Card>
 
@@ -115,11 +115,11 @@ const ReportPage = ({
                  <div className="w-8 h-8 rounded-lg bg-blue-500/20 flex items-center justify-center text-blue-400">
                     <MapPin size={16} />
                  </div>
-                 <h2 className="text-xs font-bold uppercase tracking-widest">Geo Telemetry</h2>
+                 <h2 className="text-xs font-bold uppercase tracking-widest">Location Snapshot</h2>
                </div>
                <div className="h-32 bg-slate-800 rounded-xl border border-slate-700 p-4 mb-4 space-y-3">
                   <div className="flex items-center justify-between text-xs text-slate-300">
-                    <span className="inline-flex items-center gap-1"><Navigation size={14} /> Signal Area</span>
+                    <span className="inline-flex items-center gap-1"><Navigation size={14} /> Coverage Area</span>
                     <span>Mumbai Region</span>
                   </div>
                   <div className="flex items-center justify-between text-xs text-slate-300">
@@ -132,7 +132,7 @@ const ReportPage = ({
                   </div>
                </div>
                <p className="text-[10px] text-slate-400 font-medium">
-                 Coordinates are attached automatically so tasks can be assigned to nearest volunteers.
+                 Coordinates are attached automatically so community needs can be routed to the nearest volunteers.
                </p>
             </div>
 
@@ -143,8 +143,8 @@ const ReportPage = ({
               </div>
               <ul className="space-y-2 text-xs text-slate-300">
                 <li>- Add location landmark and nearest road.</li>
-                <li>- Mention affected people estimate.</li>
-                <li>- Mention urgency (critical/high/medium/low).</li>
+                <li>- Mention affected families or people estimate.</li>
+                <li>- Mention the exact support required.</li>
               </ul>
             </div>
           </div>

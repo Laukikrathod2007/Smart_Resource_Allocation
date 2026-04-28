@@ -43,7 +43,7 @@ const MapView = ({ incidents = [], riskZones = [] }) => {
                     <span className={`px-2 py-0.5 rounded-full ${
                       incident.severity > 7 ? 'bg-red-100 text-red-700' : 'bg-yellow-100 text-yellow-700'
                     }`}>
-                      Severity: {incident.severity}
+                      Urgency: {incident.severity}
                     </span>
                     <span className="text-slate-400 capitalize">{incident.status}</span>
                   </div>

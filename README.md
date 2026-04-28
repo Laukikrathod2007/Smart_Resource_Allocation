@@ -1,23 +1,36 @@
 # Smart Resource Allocation
 
-AI-powered incident intake and volunteer assignment console. Supports Web + WhatsApp intake, role-based access, live map, assignments, predictive risk-zones, and offline queue sync.
+Smart Resource Allocation is an AI-assisted NGO coordination platform for converting community requests into structured support actions. It combines WhatsApp and web intake, role-based access control, volunteer assignment, predictive risk visibility, and impact-focused dashboards in a single workflow.
+
+## Highlights
+- Community need intake from web forms, chatbot, and WhatsApp
+- AI-assisted extraction of category, urgency, and people affected
+- Role-based access for `admin`, `operator`, and `viewer`
+- Volunteer matching with active task tracking and proof submission
+- Predictive risk-zone panels and low-connectivity support
+- NGO/social-impact themed UI with impact metrics and analytics
 
 ## Tech Stack
-- **Frontend**: React + Vite + Tailwind
-- **Backend**: FastAPI + SQLAlchemy + SQLite (local) / PostgreSQL-ready
-- **Auth**: JWT + RBAC (`admin`, `operator`, `viewer`)
-- **WhatsApp**: Twilio Sandbox webhook (via Cloudflare Tunnel)
-- **AI**: Gemini extraction (with heuristic fallback)
+- **Frontend**: React, Vite, Tailwind CSS, Axios, React Leaflet
+- **Backend**: FastAPI, SQLAlchemy, Pydantic
+- **Auth**: JWT-based authentication with RBAC
+- **Database**: SQLite for local demo, PostgreSQL-ready for production
+- **AI**: Gemini with heuristic fallback parsing
+- **Messaging**: Twilio WhatsApp Sandbox webhook
 
-## Prerequisites
-- Node.js (LTS)
-- Python 3.10+ (recommended 3.11)
-- Twilio account (WhatsApp Sandbox enabled)
-- `cloudflared` installed (for tunnel)
+## Demo Access
+Default bootstrap admin:
+- Email: `admin@smartresource.local`
+- Password: `Admin@12345`
 
-## Local Setup
+UI role label mapping:
+- `admin` -> `Admin`
+- `operator` -> `Coordinator`
+- `viewer` -> `Viewer`
 
-### 1) Backend
+## Local Development
+
+### Backend setup
 ```powershell
 cd C:\Users\LAUKIK\Desktop\SmartResource\backend
 python -m venv venv
@@ -25,84 +38,171 @@ python -m venv venv
 python -m pip install -r requirements.txt
 ```
 
-Create `backend\.env` from `backend\.env.example` (DO NOT commit `.env`).
+Create `backend\.env` with your local secrets and API keys.
 
-Start backend:
+Run backend:
 ```powershell
 cd C:\Users\LAUKIK\Desktop\SmartResource
 .\start_backend.bat
 ```
 
-Backend runs at `http://localhost:8000`  
-Docs at `http://localhost:8000/docs`
+Backend URLs:
+- API: `http://localhost:8000`
+- Docs: `http://localhost:8000/docs`
 
-### 2) Frontend
+### Frontend setup
 ```powershell
 cd C:\Users\LAUKIK\Desktop\SmartResource\frontend
 npm install
 ```
 
-Create `frontend\.env` from `frontend\.env.example` (DO NOT commit `.env`).
+Create `frontend\.env` with your local frontend config.
 
-Start frontend:
+Run frontend:
 ```powershell
 cd C:\Users\LAUKIK\Desktop\SmartResource
 .\start_frontend.bat
 ```
 
-Frontend runs at the printed Vite URL (e.g. `http://localhost:5175`).
+Frontend runs on the Vite URL printed in the terminal, typically `http://localhost:5173` or the next available port.
 
-### 3) Seed sample/demo data (keep dummy data)
-Login as admin and seed:
+### Seed demo data
+The project is designed to keep demo/sample data.
+
+Seed volunteers from the bootstrap admin account:
 ```powershell
 python -c "import requests; t=requests.post('http://localhost:8000/auth/login',json={'email':'admin@smartresource.local','password':'Admin@12345'}).json()['access_token']; print(requests.post('http://localhost:8000/seed',headers={'Authorization':'Bearer '+t}).text)"
 ```
 
-Default bootstrap admin:
-- Email: `admin@smartresource.local`
-- Password: `Admin@12345`
+## Required Environment Variables
 
-## WhatsApp (Twilio Sandbox) Pipeline
+### Backend
+Typical backend values:
+```env
+DATABASE_URL=sqlite:///./smart_resource.db
+JWT_SECRET=your_jwt_secret
+AI_PROVIDER=gemini
+GEMINI_API_KEY=your_gemini_api_key
+GEMINI_API_URL=https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent
+TWILIO_AUTH_TOKEN=your_twilio_auth_token
+TWILIO_ENFORCE_SIGNATURE=true
+TWILIO_ALLOW_UNVERIFIED_ON_FAILURE=true
+TWILIO_WEBHOOK_URL=https://your-public-url/whatsapp/webhook
+CHATBOT_WEBHOOK_SECRET=your_chatbot_secret
+BOOTSTRAP_ADMIN_EMAIL=admin@smartresource.local
+BOOTSTRAP_ADMIN_PASSWORD=Admin@12345
+BOOTSTRAP_ADMIN_NAME=Platform Admin
+```
 
-### 1) Start Cloudflare Tunnel (keep running)
+### Frontend
+```env
+VITE_API_BASE_URL=http://127.0.0.1:8000
+VITE_CHATBOT_WEBHOOK_SECRET=your_chatbot_secret
+```
+
+## WhatsApp / Twilio Local Pipeline
+
+### 1. Start the backend locally
+```powershell
+cd C:\Users\LAUKIK\Desktop\SmartResource
+.\start_backend.bat
+```
+
+### 2. Open a public tunnel
 ```powershell
 cloudflared tunnel --url http://localhost:8000 --protocol http2 --edge-ip-version 4
 ```
 
-Copy the generated public URL:
-`https://<your-subdomain>.trycloudflare.com`
+Copy the generated public URL such as:
+`https://example.trycloudflare.com`
 
-### 2) Update backend env
-In `backend\.env` set:
+### 3. Update backend env
+Set:
 ```env
-TWILIO_WEBHOOK_URL=https://<your-subdomain>.trycloudflare.com/whatsapp/webhook
-TWILIO_ENFORCE_SIGNATURE=true
-TWILIO_ALLOW_UNVERIFIED_ON_FAILURE=true
+TWILIO_WEBHOOK_URL=https://example.trycloudflare.com/whatsapp/webhook
 ```
 
-Restart backend after changing `.env`.
+Restart the backend.
 
-### 3) Configure Twilio Sandbox webhook
-Twilio Console → Messaging → Try it out → WhatsApp Sandbox:
+### 4. Configure Twilio WhatsApp Sandbox
+In Twilio Console -> Messaging -> Try it out -> WhatsApp Sandbox:
+- Incoming webhook URL: `https://example.trycloudflare.com/whatsapp/webhook`
+- Method: `POST`
 
-- **When a message comes in**
-  - URL: `https://<your-subdomain>.trycloudflare.com/whatsapp/webhook`
-  - Method: `POST`
-  - Save
+### 5. Test from WhatsApp
+Send a message like:
+`food support required near ward 5 for 20 people`
 
-Then from your phone WhatsApp:
-- Join sandbox with the join code shown by Twilio
-- Send an incident message (e.g. `medical emergency near ward 5 for 20 people`)
+Expected behavior:
+- Twilio receives the message
+- backend logs the request
+- dashboard updates
+- sender receives a confirmation reply
 
-Expected: Twilio replies with:
-`Incident logged successfully. ID #..., type ..., severity ..., AI source ...`
-and the incident appears in the dashboard.
+## Render Deployment
 
-## Security / Secrets
-- Never commit: `backend/.env`, `frontend/.env`, tokens, API keys.
-- `.gitignore` is configured to exclude secrets, `venv`, `node_modules`, and databases.
+### Backend service
+Create or update a Render **Web Service** with:
+- **Root Directory**: `backend`
+- **Build Command**:
+  ```bash
+  pip install -r requirements.txt
+  ```
+- **Start Command**:
+  ```bash
+  uvicorn main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips=*
+  ```
 
-## Production Notes (optional)
-- Replace SQLite with PostgreSQL via `DATABASE_URL`.
-- Use a permanent domain (not quick tunnels) for stable Twilio webhooks.
+Recommended backend Render env vars:
+```env
+DATABASE_URL=sqlite:///./smart_resource.db
+JWT_SECRET=your_jwt_secret
+AI_PROVIDER=gemini
+GEMINI_API_KEY=your_gemini_api_key
+GEMINI_API_URL=https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent
+TWILIO_AUTH_TOKEN=your_twilio_auth_token
+TWILIO_ENFORCE_SIGNATURE=true
+TWILIO_ALLOW_UNVERIFIED_ON_FAILURE=false
+CHATBOT_WEBHOOK_SECRET=your_chatbot_secret
+BOOTSTRAP_ADMIN_EMAIL=admin@smartresource.local
+BOOTSTRAP_ADMIN_PASSWORD=Admin@12345
+BOOTSTRAP_ADMIN_NAME=Platform Admin
+TWILIO_WEBHOOK_URL=https://your-backend-service.onrender.com/whatsapp/webhook
+```
+
+### Frontend service
+Create or update a Render **Static Site** with:
+- **Root Directory**: `frontend`
+- **Build Command**:
+  ```bash
+  npm install && npm run build
+  ```
+- **Publish Directory**: `dist`
+
+Frontend Render env vars:
+```env
+VITE_API_BASE_URL=https://your-backend-service.onrender.com
+VITE_CHATBOT_WEBHOOK_SECRET=your_chatbot_secret
+```
+
+### Deployment order
+1. Deploy backend first
+2. Copy the backend Render URL
+3. Update frontend `VITE_API_BASE_URL`
+4. Deploy frontend
+5. Update Twilio webhook URL if using WhatsApp
+6. Test login, dashboard, reports, and chatbot
+
+## Git / Security Notes
+- Never commit `backend/.env`, `frontend/.env`, tokens, or API keys
+- `.gitignore` excludes `venv`, `node_modules`, local databases, and local build output
+- Use PostgreSQL on Render for a more production-safe setup if persistence matters
+
+## Project Positioning
+This version is tailored as a Google Solution Challenge / social-impact demo:
+- NGO-oriented wording and workflows
+- impact analytics and dashboard storytelling
+- real WhatsApp intake pipeline
+- production-safe minimal RBAC
+- demo-ready admin bootstrapping and sample volunteers
 

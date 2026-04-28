@@ -9,11 +9,11 @@ const AIAgentPage = ({ fieldReport, setFieldReport, isAgentRunning, onRunAgent, 
         <div className="w-full max-w-4xl">
           <div className="mb-10">
             <h1 className="text-4xl font-bold text-slate-100 tracking-tight flex items-center gap-4">
-              AI Intake Agent
+              AI Community Intake
               <span className="text-xs px-3 py-1 rounded-full bg-blue-600 text-white font-semibold">Live</span>
             </h1>
             <p className="text-slate-300 font-medium mt-2 leading-relaxed">
-              Submit unstructured field reports and let AI convert them into actionable incidents for assignment.
+              Submit unstructured community reports and let AI convert them into actionable support requests for assignment.
             </p>
           </div>
 
@@ -24,7 +24,7 @@ const AIAgentPage = ({ fieldReport, setFieldReport, isAgentRunning, onRunAgent, 
                   <Activity size={20} />
                 </div>
                 <div>
-                  <h3 className="text-sm font-bold text-slate-100 tracking-tight">Field Report Input</h3>
+                  <h3 className="text-sm font-bold text-slate-100 tracking-tight">Community Report Input</h3>
                   <p className="text-[11px] text-slate-300 font-medium mt-0.5">Ready to process report</p>
                 </div>
               </div>
@@ -32,7 +32,7 @@ const AIAgentPage = ({ fieldReport, setFieldReport, isAgentRunning, onRunAgent, 
               <textarea
                 value={fieldReport}
                 onChange={(e) => setFieldReport(e.target.value)}
-                placeholder='Example: "Flooding near Ward 12. Around 35 families displaced. Require food kits and temporary shelter support."'
+                placeholder='Example: "Medicine support needed near Ward 12. Around 35 families affected. Require food kits and temporary shelter support."'
                 className="w-full min-h-[200px] bg-slate-800 border border-slate-700 rounded-xl p-6 text-sm focus:ring-2 focus:ring-blue-500/40 outline-none transition-all resize-none font-medium text-slate-100 leading-relaxed mb-6"
               />
 
@@ -42,7 +42,7 @@ const AIAgentPage = ({ fieldReport, setFieldReport, isAgentRunning, onRunAgent, 
                 className="w-full h-14 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-xl shadow-lg flex items-center justify-center gap-3 transition-all disabled:opacity-50"
               >
                 <Zap size={18} className={isAgentRunning ? 'animate-pulse' : ''} />
-                {isAgentRunning ? 'Processing...' : 'Run Agent'}
+                {isAgentRunning ? 'Processing...' : 'Run AI Intake'}
               </button>
               {agentResult && (
                 <div
@@ -65,7 +65,7 @@ const AIAgentPage = ({ fieldReport, setFieldReport, isAgentRunning, onRunAgent, 
                   <div>
                     <h4 className="text-xs font-bold text-slate-100 uppercase tracking-widest mb-1">Validation</h4>
                     <p className="text-[11px] text-slate-300 font-medium leading-relaxed">
-                      Checks for format, severity plausibility, and assignment readiness.
+                      Checks for format, urgency plausibility, and assignment readiness.
                     </p>
                   </div>
                </div>
@@ -84,17 +84,17 @@ const AIAgentPage = ({ fieldReport, setFieldReport, isAgentRunning, onRunAgent, 
           </div>
         </div>
         <div className="w-full max-w-4xl bg-slate-900/70 border border-slate-700 rounded-2xl p-7">
-          <h2 className="text-lg font-semibold text-slate-100 mb-4">User Data Flow (How to use AI Agent)</h2>
+          <h2 className="text-lg font-semibold text-slate-100 mb-4">User Data Flow (How to use AI Intake)</h2>
           <div className="grid grid-cols-1 lg:grid-cols-4 gap-3 text-sm">
             <div className="rounded-xl bg-slate-800/80 border border-slate-700 p-4">
               <p className="text-xs text-cyan-300 uppercase tracking-wider">Step 1</p>
-              <p className="text-slate-100 font-semibold mt-1">User Enters Field Report</p>
-              <p className="text-slate-300 mt-1">Free-text incident narrative entered by operator.</p>
+              <p className="text-slate-100 font-semibold mt-1">User Enters Community Report</p>
+              <p className="text-slate-300 mt-1">Free-text need narrative entered by NGO coordinator.</p>
             </div>
             <div className="rounded-xl bg-slate-800/80 border border-slate-700 p-4">
               <p className="text-xs text-cyan-300 uppercase tracking-wider">Step 2</p>
               <p className="text-slate-100 font-semibold mt-1">AI Extracts Structure</p>
-              <p className="text-slate-300 mt-1">Type, severity, people affected, and summary are extracted.</p>
+              <p className="text-slate-300 mt-1">Type, urgency, people affected, and summary are extracted.</p>
             </div>
             <div className="rounded-xl bg-slate-800/80 border border-slate-700 p-4">
               <p className="text-xs text-cyan-300 uppercase tracking-wider">Step 3</p>
@@ -104,7 +104,7 @@ const AIAgentPage = ({ fieldReport, setFieldReport, isAgentRunning, onRunAgent, 
             <div className="rounded-xl bg-slate-800/80 border border-slate-700 p-4">
               <p className="text-xs text-cyan-300 uppercase tracking-wider">Step 4</p>
               <p className="text-slate-100 font-semibold mt-1">Dashboard + Assignment</p>
-              <p className="text-slate-300 mt-1">Incident enters queue and is ready for volunteer assignment.</p>
+              <p className="text-slate-300 mt-1">The community need enters the queue and is ready for volunteer assignment.</p>
             </div>
           </div>
         </div>

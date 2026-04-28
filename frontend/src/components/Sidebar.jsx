@@ -15,6 +15,7 @@ import {
 
 const Sidebar = ({ activeTab, setActiveTab, language, onLanguageChange, t, currentUserRole = 'viewer', collapsed = false, onToggleCollapse }) => {
   const canOperate = currentUserRole === 'admin' || currentUserRole === 'operator';
+  const canAccess = (tabId) => canOperate || !['assignments', 'report', 'agent'].includes(tabId);
   const sections = [
     {
       title: t('operations'),
@@ -24,7 +25,7 @@ const Sidebar = ({ activeTab, setActiveTab, language, onLanguageChange, t, curre
         { id: 'map', label: t('map_view'), icon: <MapIcon size={18} /> },
         { id: 'volunteers', label: t('volunteers'), icon: <Users size={18} /> },
         { id: 'assignments', label: t('assignments'), icon: <ClipboardList size={18} /> },
-        { id: 'predictive', label: 'Predictive Intelligence', icon: <Radar size={18} /> },
+        { id: 'predictive', label: t('predictive_intelligence') || 'Predictive Intelligence', icon: <Radar size={18} /> },
       ]
     },
     {
@@ -52,7 +53,7 @@ const Sidebar = ({ activeTab, setActiveTab, language, onLanguageChange, t, curre
         <img src="/smartresource-logo.svg" alt="Smart Resource logo" className="w-9 h-9 rounded-lg" />
         {!collapsed && <div>
           <h1 className="text-sm font-bold leading-none tracking-tight">Smart Resource</h1>
-          <p className="text-[10px] text-slate-400 font-semibold tracking-wide mt-0.5">Operations Console</p>
+          <p className="text-[10px] text-slate-400 font-semibold tracking-wide mt-0.5">NGO Coordination Platform</p>
         </div>}
       </div>
 
@@ -63,10 +64,7 @@ const Sidebar = ({ activeTab, setActiveTab, language, onLanguageChange, t, curre
             {!collapsed && <h3 className="sidebar-section-title text-slate-400">{section.title}</h3>}
             <div className="space-y-1">
               {section.items
-                .filter((item) => {
-                  if (canOperate) return true;
-                  return !['assignments', 'report', 'agent'].includes(item.id);
-                })
+                .filter((item) => canAccess(item.id))
                 .map(item => (
                 <button
                   key={item.id}

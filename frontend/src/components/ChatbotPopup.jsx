@@ -10,7 +10,7 @@ export default function ChatbotPopup({ open, onToggle, onIncidentLogged }) {
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [messages, setMessages] = useState([
-    { id: 1, sender: 'bot', text: 'Hi, share an incident in plain text and I will log it to the dashboard.' },
+    { id: 1, sender: 'bot', text: 'Hi, share a community need in plain text and I will log it to the dashboard.' },
   ]);
 
   const canSend = useMemo(() => text.trim().length > 0 && !sending, [text, sending]);
@@ -39,11 +39,11 @@ export default function ChatbotPopup({ open, onToggle, onIncidentLogged }) {
         {
           id: Date.now() + 1,
           sender: 'bot',
-          text: `Incident #${res.data.incident_id || res.data.id} logged. Type: ${res.data.type}, severity: ${res.data.severity}, priority: ${Math.round(res.data.priority_score || 0)}.`,
+          text: `Community need #${res.data.incident_id || res.data.id} logged. Type: ${res.data.type}, urgency: ${res.data.severity}, score: ${Math.round(res.data.priority_score || 0)}.`,
         },
       ]);
     } catch (error) {
-      const detail = error?.response?.data?.detail || 'Unable to process incident.';
+      const detail = error?.response?.data?.detail || 'Unable to process community need.';
       setMessages((prev) => [...prev, { id: Date.now() + 2, sender: 'bot', text: `Error: ${detail}` }]);
     } finally {
       setSending(false);
@@ -55,7 +55,7 @@ export default function ChatbotPopup({ open, onToggle, onIncidentLogged }) {
       <button
         onClick={onToggle}
         className="fixed bottom-8 right-8 h-14 w-14 rounded-full bg-emerald-500 text-white shadow-2xl flex items-center justify-center hover:bg-emerald-600 transition-all z-40"
-        title="Open chatbot"
+        title="Open community chatbot"
       >
         <MessageCircle size={24} />
       </button>
@@ -63,8 +63,8 @@ export default function ChatbotPopup({ open, onToggle, onIncidentLogged }) {
         <div className="fixed bottom-24 right-8 w-[360px] max-w-[92vw] h-[520px] rounded-2xl border border-slate-700 bg-slate-900 shadow-2xl z-40 flex flex-col overflow-hidden">
           <div className="h-14 px-4 border-b border-slate-700 bg-emerald-600 text-white flex items-center justify-between">
             <div>
-              <p className="text-sm font-semibold">Smart Resource Chatbot</p>
-              <p className="text-[11px] text-emerald-100">Incident intake assistant</p>
+              <p className="text-sm font-semibold">Smart Resource Community Chat</p>
+              <p className="text-[11px] text-emerald-100">Need intake assistant</p>
             </div>
             <button onClick={onToggle} className="h-8 w-8 rounded-lg bg-emerald-500/40 flex items-center justify-center">
               <X size={16} />
@@ -89,7 +89,7 @@ export default function ChatbotPopup({ open, onToggle, onIncidentLogged }) {
                 value={text}
                 onChange={(e) => setText(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && sendMessage()}
-                placeholder="Describe incident..."
+                placeholder="Describe community need..."
                 className="flex-1 h-11 rounded-xl border border-slate-700 bg-slate-800 text-slate-100 px-3 outline-none"
               />
               <button

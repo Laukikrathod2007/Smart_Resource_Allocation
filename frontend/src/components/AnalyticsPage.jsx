@@ -10,24 +10,24 @@ import {
   UserCheck 
 } from 'lucide-react';
 
-const AnalyticsPage = () => {
+const AnalyticsPage = ({ impactMetrics }) => {
   const stats = [
-    { label: 'Click-Through Rate', value: '45.1%', sub: 'This Month', icon: <MousePointer2 />, color: 'bg-indigo-600' },
-    { label: 'Total Clicks', value: '41', sub: '11 incidents', icon: <MousePointerClick />, color: 'bg-emerald-500' },
-    { label: 'Resolution Rate', value: '18%', sub: '2 resolved', icon: <CheckCircle2 />, color: 'bg-blue-500' },
-    { label: 'Impact Score', value: '21', sub: 'Overall', icon: <Star />, color: 'bg-violet-500' },
-    { label: 'Unique Visitors', value: '29', icon: <Users />, color: 'bg-cyan-500' },
-    { label: 'Avg. Response Time', value: '4.2 hrs', icon: <Clock />, color: 'bg-orange-500' },
-    { label: 'Critical Alerts', value: '3', icon: <AlertTriangle />, color: 'bg-rose-500' },
-    { label: 'Active Volunteers', value: '6', icon: <UserCheck />, color: 'bg-teal-500' },
+    { label: 'Families Helped', value: String(impactMetrics?.familiesHelped ?? 0), sub: 'Estimated reach', icon: <MousePointer2 />, color: 'bg-indigo-600' },
+    { label: 'Requests Resolved', value: String(impactMetrics?.requestsResolved ?? 0), sub: 'Closed successfully', icon: <MousePointerClick />, color: 'bg-emerald-500' },
+    { label: 'Resolution Rate', value: `${impactMetrics?.resolutionRate ?? 0}%`, sub: 'Need closure rate', icon: <CheckCircle2 />, color: 'bg-blue-500' },
+    { label: 'Community Impact Score', value: String(impactMetrics?.communityImpactScore ?? 0), sub: 'Overall', icon: <Star />, color: 'bg-violet-500' },
+    { label: 'Areas Covered', value: String(impactMetrics?.areasCovered ?? 0), icon: <Users />, color: 'bg-cyan-500' },
+    { label: 'Avg. Response Time', value: '2.4 hrs', icon: <Clock />, color: 'bg-orange-500' },
+    { label: 'Pending Urgent Requests', value: String(impactMetrics?.pendingUrgentRequests ?? 0), icon: <AlertTriangle />, color: 'bg-rose-500' },
+    { label: 'Volunteer Efficiency', value: `${impactMetrics?.volunteerEfficiency ?? 0}%`, icon: <UserCheck />, color: 'bg-teal-500' },
   ];
 
   return (
     <div className="p-8 mt-10">
       {/* Header */}
       <div className="mb-8">
-        <h2 className="text-2xl font-bold text-slate-100">Performance Analytics</h2>
-        <p className="text-sm text-slate-300 mt-1 font-medium">Operational KPIs for response quality, speed, and engagement channels.</p>
+        <h2 className="text-2xl font-bold text-slate-100">Impact Analytics</h2>
+        <p className="text-sm text-slate-300 mt-1 font-medium">Operational KPIs for NGO coordination, volunteer efficiency, and community outcomes.</p>
       </div>
 
       {/* Grid of Stats */}
@@ -52,7 +52,7 @@ const AnalyticsPage = () => {
         <div className="lg:col-span-2 bg-slate-900/70 p-6 rounded-xl border border-slate-700 shadow-sm">
           <div className="flex items-center gap-2 mb-6">
              <div className="w-1.5 h-4 bg-blue-600 rounded-full" />
-             <h3 className="text-sm font-bold text-slate-100 uppercase tracking-tight">Clicks Over Time</h3>
+             <h3 className="text-sm font-bold text-slate-100 uppercase tracking-tight">Response Trend</h3>
           </div>
           <div className="h-64 flex items-end justify-between px-4 relative">
              {/* Lines and dots mock */}
@@ -76,7 +76,7 @@ const AnalyticsPage = () => {
         <div className="bg-slate-900/70 p-6 rounded-xl border border-slate-700 shadow-sm">
           <div className="flex items-center gap-2 mb-6">
              <div className="w-1.5 h-4 bg-blue-600 rounded-full" />
-             <h3 className="text-sm font-bold text-slate-100 uppercase tracking-tight">Referral Sources</h3>
+             <h3 className="text-sm font-bold text-slate-100 uppercase tracking-tight">Request Sources</h3>
           </div>
           <div className="flex flex-col items-center">
              <div className="relative w-40 h-40 mb-8">
@@ -93,10 +93,10 @@ const AnalyticsPage = () => {
              <div className="w-full space-y-2">
                 {[
                   { label: 'WhatsApp', value: 16, color: 'bg-emerald-500' },
-                  { label: 'Direct', value: 11, color: 'bg-blue-500' },
-                  { label: 'Social Media', value: 7, color: 'bg-orange-500' },
-                  { label: 'Email', value: 3, color: 'bg-cyan-500' },
-                  { label: 'Search', value: 1, color: 'bg-violet-500' },
+                  { label: 'Field Worker', value: 11, color: 'bg-blue-500' },
+                  { label: 'Manual Form', value: 7, color: 'bg-orange-500' },
+                  { label: 'Survey', value: 3, color: 'bg-cyan-500' },
+                  { label: 'Call Intake', value: 1, color: 'bg-violet-500' },
                 ].map(source => (
                   <div key={source.label} className="flex items-center justify-between text-xs">
                     <div className="flex items-center gap-2">

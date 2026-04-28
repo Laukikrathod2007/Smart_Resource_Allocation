@@ -52,12 +52,15 @@ def get_current_user(
     try:
         payload = decode_access_token(token)
         user_id = int(payload.get("sub"))
+        token_role = payload.get("role")
     except (jwt.InvalidTokenError, ValueError):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid authentication token")
 
     db_user = db.query(models.User).filter(models.User.id == user_id, models.User.is_active == True).first()
     if not db_user:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found or inactive")
+    if token_role and token_role != db_user.role.value:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Authentication token role mismatch")
     return db_user
 
 

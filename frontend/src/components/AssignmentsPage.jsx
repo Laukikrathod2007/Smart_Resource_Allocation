@@ -48,7 +48,7 @@ const AssignmentsPage = ({
           incident,
           volunteer,
           status,
-          title: incident?.description || `Incident #${task.incident_id}`,
+          title: incident?.description || `Community Need #${task.incident_id}`,
           date: task.assigned_at,
         };
       })
@@ -86,15 +86,15 @@ const AssignmentsPage = ({
   return (
     <div className="p-8 mt-10">
       <div className="bg-slate-900/70 rounded-xl border border-slate-700 p-5 mb-6">
-        <h3 className="text-lg font-bold text-slate-100">Create Assignment</h3>
-        <p className="text-sm text-slate-300 mt-1">Assign a volunteer to an active incident.</p>
+        <h3 className="text-lg font-bold text-slate-100">Create Active Task</h3>
+        <p className="text-sm text-slate-300 mt-1">Assign a volunteer to an active community need.</p>
         <div className="mt-4 grid grid-cols-1 md:grid-cols-3 gap-3">
           <select
             value={assignIncidentId}
             onChange={(e) => setAssignIncidentId(e.target.value)}
             className="h-11 bg-slate-800 border border-slate-700 rounded-lg px-3 text-sm text-slate-100 outline-none"
           >
-            <option value="">Select incident</option>
+            <option value="">Select community need</option>
             {assignableIncidents.map((item) => (
               <option key={item.id} value={item.id}>
                 #{item.id} - {item.type} ({normalizeStatus(item.status)})
@@ -118,14 +118,14 @@ const AssignmentsPage = ({
             className="h-11 rounded-lg bg-blue-600 text-white font-semibold hover:bg-blue-700 transition flex items-center justify-center gap-2"
           >
             <Plus size={16} />
-            Create Assignment
+            Create Task
           </button>
         </div>
       </div>
 
       <div className="flex items-center justify-between mb-8">
         <div>
-          <h2 className="text-2xl font-bold text-slate-100">Resource Assignments</h2>
+          <h2 className="text-2xl font-bold text-slate-100">Active Tasks</h2>
           <p className="text-sm text-slate-300 mt-1 font-medium">{enrichedAssignments.length} total tasks</p>
         </div>
         <div className="flex items-center gap-3">
@@ -135,7 +135,7 @@ const AssignmentsPage = ({
               type="text" 
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search assignments..." 
+              placeholder="Search active tasks..." 
               className="bg-slate-800 border border-slate-700 rounded-lg py-2 pl-10 pr-4 text-sm text-slate-100 focus:ring-2 focus:ring-blue-500/40 transition-all outline-none"
             />
           </div>
@@ -156,7 +156,7 @@ const AssignmentsPage = ({
         {filtered.length === 0 && (
           <div className="bg-slate-900/70 border border-slate-700 rounded-xl p-8 text-center text-slate-300">
             <AlertCircle size={20} className="mx-auto mb-2" />
-            No assignments match this filter.
+            No active tasks match this filter.
           </div>
         )}
         {filtered.map(assignment => (
@@ -201,14 +201,14 @@ const AssignmentsPage = ({
                       disabled={!assignment.incident?.id}
                       className="px-3 h-9 rounded-lg border border-amber-200 text-amber-700 bg-amber-50 text-xs font-semibold hover:bg-amber-100"
                     >
-                      Start
+                      Start Task
                     </button>
                     <button
                       onClick={() => onStatusChange(assignment.incident?.id, 'resolved')}
                       disabled={!assignment.incident?.id}
                       className="px-3 h-9 rounded-lg border border-emerald-200 text-emerald-700 bg-emerald-50 text-xs font-semibold hover:bg-emerald-100"
                     >
-                      Resolve
+                      Mark Resolved
                     </button>
                     <button
                       onClick={() => onSubmitProof?.(assignment.task.id)}

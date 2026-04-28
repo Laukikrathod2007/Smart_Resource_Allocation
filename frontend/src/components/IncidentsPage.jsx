@@ -27,15 +27,15 @@ const IncidentsPage = ({
     <div className="p-8 mt-10">
       <div className="flex items-center justify-between mb-8">
         <div>
-          <h1 className="text-4xl font-bold text-slate-100 tracking-tight">Active Incidents</h1>
-          <p className="text-slate-300 font-medium mt-1">{incidents.length} incidents in view</p>
+          <h1 className="text-4xl font-bold text-slate-100 tracking-tight">Community Needs</h1>
+          <p className="text-slate-300 font-medium mt-1">{incidents.length} support requests in view</p>
         </div>
         <button
           onClick={onCreateNew}
           disabled={!canOperate}
           className="bg-blue-600 hover:bg-blue-700 text-white font-semibold h-11 px-6 rounded-lg text-sm transition-all shadow-lg shadow-blue-900/40 disabled:opacity-50"
         >
-          Report New
+          Add Community Need
         </button>
       </div>
 
@@ -46,7 +46,7 @@ const IncidentsPage = ({
             <input 
               value={incidentSearch} 
               onChange={(e) => setIncidentSearch(e.target.value)} 
-              placeholder="Search by signal ID, type, or description..." 
+              placeholder="Search by request ID, type, or description..." 
             className="w-full h-12 bg-slate-800 border border-slate-700 rounded-xl pl-11 pr-4 text-sm text-slate-100 focus:ring-2 focus:ring-blue-500/40 outline-none transition-all" 
             />
           </div>
@@ -67,7 +67,7 @@ const IncidentsPage = ({
               onChange={(e) => setIncidentSeverityFilter(e.target.value)} 
               className="h-12 bg-slate-800 border border-slate-700 rounded-xl px-4 text-sm font-semibold text-slate-200 outline-none cursor-pointer hover:bg-slate-700 transition-all"
             >
-              <option value="all">All Severity</option>
+              <option value="all">All Urgency</option>
               <option value="critical">Critical</option>
               <option value="high">High</option>
               <option value="medium">Medium</option>
@@ -82,7 +82,7 @@ const IncidentsPage = ({
               <div className="w-16 h-16 bg-slate-50 rounded-full flex items-center justify-center mx-auto mb-4 border border-slate-100">
                 <Search size={24} className="text-slate-300" />
               </div>
-              <p className="text-slate-400 font-bold uppercase tracking-widest text-[11px]">No matching signals found</p>
+              <p className="text-slate-400 font-bold uppercase tracking-widest text-[11px]">No matching community needs found</p>
             </div>
           )}
           {incidents.map((item) => (
@@ -106,7 +106,7 @@ const IncidentsPage = ({
               
               <div className="flex items-center gap-8 text-right">
                 <div>
-                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Priority Score</p>
+                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Urgency Score</p>
                   <p className="text-lg font-bold text-cyan-300 leading-none">{safePriority(item.priority_score)}</p>
                 </div>
                 

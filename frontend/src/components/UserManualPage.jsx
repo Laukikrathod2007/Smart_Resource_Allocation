@@ -3,16 +3,16 @@ import { BookOpen, PlayCircle, MessageSquareText, ShieldCheck, Wrench } from 'lu
 
 const steps = [
   {
-    title: 'Log in and open dashboard',
-    detail: 'Use your admin/operator account and start from Dashboard for live KPIs, active incidents, and assignment load.',
+    title: 'Log in and open impact dashboard',
+    detail: 'Use your admin/NGO coordinator account and start from Impact Dashboard for live KPIs, active community needs, and task load.',
   },
   {
-    title: 'Receive incident from WhatsApp or Report page',
-    detail: 'Incoming WhatsApp messages and manual reports both create incidents in the same operational pipeline.',
+    title: 'Receive community need from WhatsApp or report page',
+    detail: 'Incoming WhatsApp messages and manual reports both create community needs in the same coordination pipeline.',
   },
   {
     title: 'Assign volunteers',
-    detail: 'Go to Assignments, choose incident + available volunteer, then track status as Assigned, In Progress, and Resolved.',
+    detail: 'Go to Active Tasks, choose a community need + available volunteer, then track status as Assigned, In Progress, and Resolved.',
   },
   {
     title: 'Monitor impact',
@@ -31,7 +31,7 @@ const taskProofFlow = [
   'Brief completion notes and any follow-up requirements',
   'Validates completion through photo comparison and GPS verification',
   'Updates reporter reliability score',
-  'Marks incident as resolved with timestamp and volunteer credit',
+  'Marks community need as resolved with timestamp and volunteer credit',
 ];
 
 export default function UserManualPage() {
@@ -39,7 +39,7 @@ export default function UserManualPage() {
     <div className="p-8 mt-10">
       <div className="mb-8">
         <h1 className="text-3xl font-bold text-slate-100 tracking-tight">User Manual</h1>
-        <p className="text-slate-300 mt-1">Quick operating guide for response teams and coordinators.</p>
+        <p className="text-slate-300 mt-1">Quick operating guide for NGO teams and coordinators.</p>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -81,7 +81,7 @@ export default function UserManualPage() {
               <h2 className="text-lg font-semibold text-slate-100">F. Task &amp; Proof Module</h2>
             </div>
             <p className="text-sm text-slate-300 mb-4">
-              Goal: Close the accountability loop with verifiable proof.
+              Goal: Close the accountability loop with verifiable proof of support delivery.
             </p>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
               <div className="rounded-lg border border-slate-700 bg-slate-800/60 p-4">
@@ -96,7 +96,7 @@ export default function UserManualPage() {
                 <ul className="space-y-2 text-sm text-slate-300">
                   <li>- Photo + GPS verification checks</li>
                   <li>- Reporter reliability score update</li>
-                  <li>- Incident closure with timestamp and volunteer credit</li>
+                  <li>- Community need closure with timestamp and volunteer credit</li>
                 </ul>
               </div>
             </div>
@@ -122,7 +122,7 @@ export default function UserManualPage() {
             </div>
             <div className="space-y-3 text-sm text-slate-300">
               <p><strong>Admin</strong>: full access (seed, write, assign, resolve).</p>
-              <p><strong>Operator</strong>: report, assign, update status, monitor operations.</p>
+              <p><strong>NGO Coordinator</strong>: report, assign, update status, monitor operations.</p>
               <p><strong>Viewer</strong>: read-only dashboards, map, and analytics.</p>
             </div>
           </section>
@@ -133,7 +133,7 @@ export default function UserManualPage() {
               <h2 className="text-base font-semibold text-slate-100">WhatsApp Flow</h2>
             </div>
             <p className="text-sm text-slate-300 leading-relaxed">
-              Twilio Sandbox receives a message, webhook validates signature, AI extracts incident details, and the incident is inserted into the same dashboard queue.
+              Twilio Sandbox receives a message, webhook validates signature, AI extracts community-need details, and the request is inserted into the same dashboard queue.
             </p>
           </section>
 
