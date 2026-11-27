@@ -126,7 +126,14 @@ def _contains(text: str, word: str) -> bool:
     return word in text
 
 
+FAMILY_OF_PATTERN = re.compile(r"\bfamily of (\d{1,3})\b", re.IGNORECASE)
+
+
 def parse_people(text: str) -> tuple[int, bool]:
+    # "family of 5" states the size directly, so it wins over the x4 family rule.
+    sized = FAMILY_OF_PATTERN.search(text)
+    if sized:
+        return max(1, int(sized.group(1))), True
     match = PEOPLE_PATTERN.search(text)
     if not match:
         return 1, False

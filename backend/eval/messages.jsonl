@@ -1,7 +1,7 @@
 {"id": 1, "lang": "en", "text": "Food support required near ward 5 for 20 people", "type": "food", "urgent": false, "people": 20}
 {"id": 2, "lang": "en", "text": "Urgent: 3 people injured after wall collapse, need ambulance", "type": "medical", "urgent": true, "people": 3}
 {"id": 3, "lang": "en", "text": "No drinking water in our building since two days, 40 families affected", "type": "water", "urgent": false, "people": 160}
-{"id": 4, "lang": "en", "text": "Family of 5 lost their house in the fire and needs shelter tonight", "type": "shelter", "urgent": true, "people": null}
+{"id": 4, "lang": "en", "text": "Family of 5 lost their house in the fire and needs shelter tonight", "type": "shelter", "urgent": false, "people": 5}
 {"id": 5, "lang": "en", "text": "People trapped on rooftop due to flood near the river bridge, emergency", "type": "rescue", "urgent": true, "people": null}
 {"id": 6, "lang": "en", "text": "Old man with high fever needs a doctor, he lives alone", "type": "medical", "urgent": false, "people": 1}
 {"id": 7, "lang": "en", "text": "Ration kits needed for 30 households in the slum area", "type": "food", "urgent": false, "people": 120}

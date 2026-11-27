@@ -27,6 +27,10 @@ def test_families_converted_to_people():
     assert parse_people("12 families need shelter") == (48, True)
 
 
+def test_family_of_n_is_exact():
+    assert parse_people("family of 5 lost their house") == (5, True)
+
+
 def test_hindi_people_word():
     assert parse_people("50 log ko khana chahiye") == (50, True)
 

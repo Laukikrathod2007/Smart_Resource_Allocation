@@ -22,8 +22,10 @@ There are two hand-labelled sets. The **dev** set has 60 messages (36 English, 1
 | Baseline (always the most common category) | holdout | 0.24 | 0.0 | 0.0 | 0.0 | 0.28 |
 | Keyword heuristic v1 | holdout | 0.28 | 1.0 | 0.5 | 0.67 | 0.56 |
 | **Keyword heuristic v2 (current)** | **holdout** | **0.40** | 1.0 | 0.5 | 0.67 | 0.56 |
-| Keyword heuristic v2 | dev (tuned on) | 0.967 | 1.0 | 0.7 | 0.82 | 0.68 |
+| Keyword heuristic v2 | dev (tuned on) | 0.967 | 1.0 | 0.74 | 0.85 | 0.68 |
 | Gemini | both | not measured. On 2026-11-27 all calls returned HTTP 429 (quota exhausted). Run `--with-llm` | | | | |
+
+Independent labels: a guide, a blind relabelling sheet, an import validator and an agreement tool (Cohen's kappa) are ready in [backend/eval/](backend/eval/README.md). They are waiting for a second labeller, and the results aren't in yet.
 
 What the numbers mean: the heuristic reaches 0.97 on messages it was tuned on and 0.40 on new wording. A keyword list doesn't generalise, so it's a fallback for outages, not the main extractor. The main claim depends on a Gemini score on the holdout, which hasn't been run yet. One person wrote and labelled both sets.
 
