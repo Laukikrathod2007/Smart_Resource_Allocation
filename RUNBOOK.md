@@ -1,7 +1,9 @@
 # Runbook
 
 ## Deploy (Render)
-Backend web service, root `backend`:
+Easiest path: in the Render dashboard, go to New, then Blueprint, and pick this repo. `render.yaml` creates the Postgres database, the API (with `/health` as its health check) and the static frontend. It generates `JWT_SECRET` and prompts for the other secrets. After the first deploy, set `CORS_ORIGINS` on the API to the frontend URL, and `VITE_API_BASE_URL` on the frontend to the API URL. Then redeploy the frontend.
+
+Manual setup instead. Backend web service, root `backend`:
 - Build: `pip install -r requirements.txt`
 - Start: `uvicorn main:app --host 0.0.0.0 --port $PORT --proxy-headers`
 - Env: everything in `backend/.env.example`. Set `JWT_SECRET`, `BOOTSTRAP_ADMIN_*`, `CORS_ORIGINS=<frontend URL>`, `TWILIO_ALLOW_UNVERIFIED_ON_FAILURE=false`.
@@ -16,7 +18,7 @@ Expected: `{"status":"ok","database":"ok","ai_provider":"gemini","version":"1.1.
 - `ai_provider` says `heuristic (gemini key missing)`: `GEMINI_API_KEY` is not set. The app still works, with lower accuracy (see README results).
 
 ## If errors rise
-1. Render logs. Every incident logs one line: `incident created id=... channel=... ai_source=... extract_ms=... assigned=...`.
+1. Render logs. Every request logs `rid=<id> method=... path=... status=... ms=...`. The same `rid` comes back in the `X-Request-ID` response header, so a user can quote it in a bug report. For p50, p95 and p99 per endpoint, save the logs to a file and run `python scripts/latency_from_logs.py app.log`. Every incident also logs `incident created id=... channel=... ai_source=... extract_ms=... assigned=...`.
 2. Many `ai_source=heuristic` while a key is set means the LLM is failing. Look for `gemini extraction failed: <ErrorType>`.
 3. `rejected whatsapp webhook: bad signature` means `TWILIO_WEBHOOK_URL` differs from the URL set in the Twilio console, or the auth token is wrong.
 4. HTTP 429 on login: the rate limit was hit (`RATE_LIMIT_PER_MINUTE`). Expected under a brute-force attempt.

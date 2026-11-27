@@ -21,6 +21,7 @@ import PredictiveIntelligencePage from './components/PredictiveIntelligencePage'
 import { createTranslator, DEFAULT_LANG } from './i18n';
 import AuthPage from './components/AuthPage';
 import ChatbotPopup from './components/ChatbotPopup';
+import ProofDialog from './components/ProofDialog';
 
 const apiHost = typeof window !== 'undefined' ? window.location.hostname : 'localhost';
 const apiBaseUrl = import.meta.env.VITE_API_BASE_URL || `http://${apiHost}:8000`;
@@ -100,6 +101,7 @@ function App() {
     }
   });
   const [chatbotOpen, setChatbotOpen] = useState(false);
+  const [proofTaskId, setProofTaskId] = useState(null);
   const [agentResult, setAgentResult] = useState(null);
 
   const normalizeStatus = (status) => String(status || '').toLowerCase().replace('_', '-');
@@ -393,25 +395,32 @@ function App() {
     }
   };
 
-  const submitTaskProof = async (taskId) => {
+  const openProofDialog = (taskId) => {
+    if (!canOperate) {
+      notify('Only coordinators and admins can submit proof.', 'error');
+      return;
+    }
+    setProofTaskId(taskId);
+  };
+
+  // Returns an error message for the dialog, or null on success.
+  const submitTaskProof = async ({ file, notes }) => {
     try {
-      if (!canOperate) {
-        notify('Only coordinators and admins can submit proof.', 'error');
-        return;
-      }
-      const photoUrl = window.prompt('Enter completion photo URL');
-      if (!photoUrl) return;
-      const completionNotes = window.prompt('Enter completion notes');
-      if (!completionNotes) return;
-      await api.post(`/tasks/${taskId}/proof`, {
-        photo_url: photoUrl,
-        completion_notes: completionNotes,
+      const form = new FormData();
+      form.append('file', file);
+      const uploaded = await api.post('/uploads', form);
+      await api.post(`/tasks/${proofTaskId}/proof`, {
+        photo_url: uploaded.data.url,
+        completion_notes: notes,
         ...(await getBrowserLocation()),
       });
+      setProofTaskId(null);
       await fetchData();
       notify('Task proof submitted and community need closed.');
+      return null;
     } catch (error) {
-      notify(error?.response?.data?.detail || 'Unable to submit task proof', 'error');
+      const detail = error?.response?.data?.detail;
+      return typeof detail === 'string' ? detail : 'Unable to submit task proof';
     }
   };
 
@@ -586,7 +595,7 @@ function App() {
               setAssignVolunteerId={setAssignVolunteerId}
               onCreateAssignment={createAssignment}
               onStatusChange={updateIncidentStatus}
-              onSubmitProof={submitTaskProof}
+              onSubmitProof={openProofDialog}
             />
           )}
           {visibleTab === 'report' && canOperate && (
@@ -618,8 +627,12 @@ function App() {
         </div>
       </main>
 
-      {(!authToken || canOperate) && (
+      {canOperate && (
         <ChatbotPopup open={chatbotOpen} onToggle={() => setChatbotOpen((v) => !v)} onIncidentLogged={fetchData} />
+      )}
+
+      {proofTaskId !== null && (
+        <ProofDialog taskId={proofTaskId} onCancel={() => setProofTaskId(null)} onSubmit={submitTaskProof} />
       )}
     </div>
   );

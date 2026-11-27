@@ -12,7 +12,10 @@
 | Leaked chatbot secret | No longer in the frontend bundle; endpoint disabled when unset | `test_chatbot_requires_secret` |
 | Brute force and spam | Per-IP rate limit on login, register, chatbot, webhook | `test_login_rate_limited` |
 | Phone numbers exposed | Keyed HMAC-SHA256 hash, not plaintext | `test_phone_is_not_stored_in_plaintext` |
-| Stored XSS via proof URL | Only `http(s)` URLs accepted | `test_proof_rejects_non_http_url` |
+| Stored XSS via proof URL | Only `http(s)` URLs or our own `/uploads/` paths accepted | `test_proof_rejects_non_http_url` |
+| Malicious upload (HTML/SVG/script renamed `.png`) | Type checked from magic bytes, not the filename; random server-side name; 5 MB cap; served with `nosniff`; coordinator-only | `test_upload_rejects_html_disguised_as_png`, `test_upload_size_limit`, `test_upload_requires_operator` |
+| Path traversal on file fetch | Only names matching the server's own 32-hex format are served | `test_upload_path_traversal_blocked` |
+| Log injection via request ID | Client `X-Request-ID` accepted only if alphanumeric and 64 chars or fewer | `test_request_id_returned_and_sanitized` |
 | Double-booking race | Unique partial index on open tasks | `test_volunteer_never_double_booked` |
 | CORS abuse | Allow-list from `CORS_ORIGINS`, no credentials | `main.py` middleware |
 

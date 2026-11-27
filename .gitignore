@@ -29,6 +29,9 @@ frontend/.env
 # Local database backups
 *.db.bak-*
 
+# Uploaded proof photos (user data)
+backend/uploads/
+
 # Database / local state
 *.db
 backend/*.db

@@ -39,15 +39,27 @@ Cost per request: $0 on the heuristic path. The Gemini cost was not measured.
 - **Hotspots**: past needs grouped on a grid of about 5 km. This describes what happened. It does not forecast.
 
 ## Tests
-`cd backend; .\venv\Scripts\python -m pytest -q` runs 41 tests: auth and roles, intake, matching, the Twilio signature check, rate limits, AI outage, junk and quota fallbacks, and the circuit breaker. CI runs the backend tests, the eval, and the frontend lint and build on every push (`.github/workflows/ci.yml`).
+`cd backend; .\venv\Scripts\python -m pytest -q` runs 47 tests:
+- auth and roles, intake, matching and double-booking
+- the Twilio signature check and rate limits
+- AI outage, junk response and quota fallbacks, and the circuit breaker
+- photo upload validation (type sniffing, size, path traversal)
+- request IDs
+
+The same suite passes on PostgreSQL 16 with `TEST_DATABASE_URL=postgresql+psycopg2://...`.
+
+CI (`.github/workflows/ci.yml`) runs on every push. It runs the tests on SQLite and on a Postgres service container, the eval, and the frontend lint and build.
+
+## Run with Docker (PostgreSQL)
+`docker compose up --build`. The API comes up on `http://localhost:8000`, or set `API_PORT=8010` if 8000 is taken. Verified locally on 2026-11-27: `/health` ok, admin login ok, and a report was created and auto-assigned on Postgres.
 
 ## Known limits
 - No real users or pilot yet. Every number above comes from test data.
 - The eval set is small (60 messages) and self-labelled. Marathi has only 3 examples.
-- Volunteers have no app. A coordinator records task proof on their behalf as a photo URL, with no file upload.
+- Volunteers have no app. A coordinator records task proof on their behalf by uploading a photo with notes. Photos go on local disk, so on Render they need a persistent disk or object storage.
 - Reports without a location fall back to a default map centre, are marked approximate, and are not auto-assigned.
 - The rate limiter and polling are single-process. There are no websockets.
-- SQLite by default. Postgres is supported through `DATABASE_URL`, but only SQLite is tested in CI.
+- SQLite by default for local use. PostgreSQL is tested in CI and in Docker.
 - There are no migrations framework, only additive column upgrades (see `DECISIONS.md`).
 
 ## Real failures found and fixed

@@ -256,3 +256,60 @@ def test_bad_json_does_not_trip_breaker(monkeypatch):
     monkeypatch.setattr(urllib.request, "urlopen", lambda *a, **k: Resp(body))
     ai_service.extract_incident_data("water needed")
     assert not ai_service.breaker.is_open("gemini")
+
+
+def test_request_id_returned_and_sanitized(client):
+    assert len(client.get("/health").headers["X-Request-ID"]) == 12
+    assert client.get("/health", headers={"X-Request-ID": "abc123"}).headers["X-Request-ID"] == "abc123"
+    # Header injection attempt is replaced, not echoed.
+    assert client.get("/health", headers={"X-Request-ID": "bad id;drop"}).headers["X-Request-ID"] != "bad id;drop"
+
+
+# --- proof photo upload ---
+
+PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
+
+
+def _upload(client, headers, data, name="p.png", ctype="image/png"):
+    return client.post("/uploads", headers=headers, files={"file": (name, data, ctype)})
+
+
+def test_upload_and_use_as_proof(client, admin_headers, tmp_path, monkeypatch):
+    import uploads
+    monkeypatch.setattr(uploads, "UPLOAD_DIR", tmp_path / "up")
+    res = _upload(client, admin_headers, PNG)
+    assert res.status_code == 200, res.text
+    url = res.json()["url"]
+    got = client.get(url, headers=admin_headers)
+    assert got.status_code == 200 and got.content == PNG
+    assert got.headers["x-content-type-options"] == "nosniff"
+
+    client.post("/report", headers=admin_headers, json=REPORT)
+    task_id = client.get("/tasks", headers=admin_headers).json()[0]["id"]
+    proof = client.post(f"/tasks/{task_id}/proof", headers=admin_headers,
+                        json={"photo_url": url, "completion_notes": "kits delivered"})
+    assert proof.status_code == 200
+
+
+def test_upload_rejects_html_disguised_as_png(client, admin_headers, tmp_path, monkeypatch):
+    import uploads
+    monkeypatch.setattr(uploads, "UPLOAD_DIR", tmp_path / "up")
+    res = _upload(client, admin_headers, b"<html><script>alert(1)</script></html>")
+    assert res.status_code == 422
+    assert not (tmp_path / "up").exists() or list((tmp_path / "up").iterdir()) == []
+
+
+def test_upload_size_limit(client, admin_headers, tmp_path, monkeypatch):
+    import uploads
+    monkeypatch.setattr(uploads, "UPLOAD_DIR", tmp_path / "up")
+    monkeypatch.setattr(uploads, "MAX_BYTES", 100)
+    assert _upload(client, admin_headers, PNG + b"\x00" * 200).status_code == 422
+
+
+def test_upload_requires_operator(client, make_user):
+    assert _upload(client, make_user("viewer"), PNG).status_code == 403
+
+
+def test_upload_path_traversal_blocked(client, admin_headers):
+    for name in ["..%2F..%2Fmain.py", "main.py", "a" * 32 + ".html"]:
+        assert client.get(f"/uploads/{name}", headers=admin_headers).status_code == 404

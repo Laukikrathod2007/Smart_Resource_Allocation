@@ -64,9 +64,10 @@ class TaskProofInput(BaseModel):
 
     @field_validator("photo_url")
     @classmethod
-    def must_be_http(cls, v: str) -> str:
-        if not v.lower().startswith(("http://", "https://")):
-            raise ValueError("photo_url must start with http:// or https://")
+    def must_be_http_or_upload(cls, v: str) -> str:
+        # Either an external http(s) link or a file returned by POST /uploads.
+        if not v.lower().startswith(("http://", "https://", "/uploads/")):
+            raise ValueError("photo_url must be an http(s) URL or an /uploads/ path")
         return v
 
 

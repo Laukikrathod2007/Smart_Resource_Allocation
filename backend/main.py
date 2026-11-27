@@ -2,13 +2,15 @@ import hmac
 import logging
 import math
 import os
+import time
+import uuid
 from contextlib import asynccontextmanager
 from typing import List
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Request, status
+from fastapi import Depends, FastAPI, File, Header, HTTPException, Request, UploadFile, status
 from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import Response
+from fastapi.responses import FileResponse, Response
 from sqlalchemy import func, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -16,6 +18,7 @@ from sqlalchemy.orm import Session
 import models
 import schemas
 import schema_upgrade
+import uploads
 from config import DEFAULT_ADMIN_PASSWORD, settings
 from database import SessionLocal, engine, get_db
 from deps import ADMINS, ANY_ROLE, OPERATORS, get_optional_user
@@ -93,8 +96,31 @@ app.add_middleware(
     allow_origins=settings.cors_origins,
     allow_credentials=False,  # auth uses a bearer header, not cookies
     allow_methods=["GET", "POST", "PATCH"],
-    allow_headers=["Authorization", "Content-Type", "X-Chatbot-Secret"],
+    allow_headers=["Authorization", "Content-Type", "X-Chatbot-Secret", "X-Request-ID"],
+    expose_headers=["X-Request-ID"],
 )
+
+
+access_log = logging.getLogger("smartresource.access")
+
+
+@app.middleware("http")
+async def request_log(request: Request, call_next):
+    """One line per request with an ID and latency, so p95 can be computed from logs.
+    Logs method, path and status only: never bodies, headers or query strings."""
+    incoming = request.headers.get("X-Request-ID", "")
+    rid = incoming if incoming.isalnum() and len(incoming) <= 64 else uuid.uuid4().hex[:12]
+    started = time.perf_counter()
+    try:
+        response = await call_next(request)
+    except Exception:
+        access_log.exception("rid=%s method=%s path=%s status=500", rid, request.method, request.url.path)
+        raise
+    ms = (time.perf_counter() - started) * 1000
+    response.headers["X-Request-ID"] = rid
+    access_log.info("rid=%s method=%s path=%s status=%s ms=%.1f",
+                    rid, request.method, request.url.path, response.status_code, ms)
+    return response
 
 
 @app.get("/")
@@ -398,6 +424,27 @@ def submit_task_proof(task_id: int, payload: schemas.TaskProofInput, db: Session
     db.commit()
     db.refresh(db_task)
     return db_task
+
+
+@app.post("/uploads", dependencies=[Depends(OPERATORS)])
+async def upload_proof_photo(file: UploadFile = File(...)):
+    """Store a proof photo. Returns a URL to pass as `photo_url` to /tasks/{id}/proof."""
+    data = await file.read(uploads.MAX_BYTES + 1)
+    try:
+        name = uploads.save(data)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    return {"name": name, "url": f"/uploads/{name}"}
+
+
+@app.get("/uploads/{name}", dependencies=[Depends(OPERATORS)])
+def get_proof_photo(name: str):
+    found = uploads.resolve(name)
+    if not found:
+        raise HTTPException(status_code=404, detail="Not found")
+    path, media_type = found
+    # nosniff stops a browser from reinterpreting the bytes as HTML.
+    return FileResponse(path, media_type=media_type, headers={"X-Content-Type-Options": "nosniff"})
 
 
 @app.patch("/incidents/{incident_id}/status", response_model=schemas.Incident, dependencies=[Depends(OPERATORS)])
