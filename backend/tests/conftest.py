@@ -39,7 +39,16 @@ def client(tmp_path, monkeypatch):
     import main
     from ratelimit import limiter
 
-    test_engine = create_engine(f"sqlite:///{tmp_path / 'test.db'}", connect_args={"check_same_thread": False})
+    # Default: a fresh SQLite file per test. Set TEST_DATABASE_URL to run the same suite on PostgreSQL;
+    # tables are dropped and recreated per test.
+    pg_url = os.getenv("TEST_DATABASE_URL")
+    if pg_url:
+        test_engine = create_engine(pg_url)
+        from database import Base
+        import models  # noqa: F401 - registers tables
+        Base.metadata.drop_all(bind=test_engine)
+    else:
+        test_engine = create_engine(f"sqlite:///{tmp_path / 'test.db'}", connect_args={"check_same_thread": False})
     TestSession = sessionmaker(autocommit=False, autoflush=False, bind=test_engine)
     monkeypatch.setattr(database, "engine", test_engine)
     monkeypatch.setattr(database, "SessionLocal", TestSession)

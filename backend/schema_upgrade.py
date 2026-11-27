@@ -10,9 +10,10 @@ from sqlalchemy.engine import Engine
 
 log = logging.getLogger("smartresource.schema")
 
+# TRUE/FALSE literals work on both SQLite (3.23+) and PostgreSQL; 0/1 fail on PostgreSQL.
 NEW_INCIDENT_COLUMNS = {
-    "location_approx": "BOOLEAN DEFAULT 0",
-    "people_known": "BOOLEAN DEFAULT 1",
+    "location_approx": "BOOLEAN DEFAULT FALSE",
+    "people_known": "BOOLEAN DEFAULT TRUE",
     "channel": "VARCHAR DEFAULT 'web'",
     "ai_source": "VARCHAR",
 }
