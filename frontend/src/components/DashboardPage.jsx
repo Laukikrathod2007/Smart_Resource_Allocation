@@ -5,7 +5,6 @@ import {
   CheckCircle2, 
   ClipboardList 
 } from 'lucide-react';
-import ImpactBannerStrip from './ImpactBannerStrip';
 import ImpactMetricsRow from './ImpactMetricsRow';
 import ScatteredInputsCard from './ScatteredInputsCard';
 
@@ -28,7 +27,7 @@ function StatCard({ title, value, subtitle, icon, accent = 'text-blue-600 bg-blu
   );
 }
 
-const DashboardPage = ({ incidents, volunteers, stats, riskZones = [], t, impactMetrics }) => {
+const DashboardPage = ({ incidents, volunteers, stats, t, impactMetrics }) => {
   const safePriority = (value) => {
     const n = Number(value || 0);
     if (!Number.isFinite(n)) return 1;
@@ -69,7 +68,6 @@ const DashboardPage = ({ incidents, volunteers, stats, riskZones = [], t, impact
         <p className="text-slate-300 font-medium mt-1">Unified view of community need intake, volunteer coordination, and measurable response outcomes.</p>
       </div>
 
-      <ImpactBannerStrip />
       <ImpactMetricsRow impactMetrics={impactMetrics} />
       <ScatteredInputsCard />
 
@@ -84,7 +82,7 @@ const DashboardPage = ({ incidents, volunteers, stats, riskZones = [], t, impact
         <StatCard 
           title={t('field_personnel')} 
           value={stats.activeVolunteers} 
-          subtitle={`${volunteers.length} registered volunteers`} 
+          subtitle={volunteers.length ? `${volunteers.length} registered volunteers` : 'Visible to coordinators'} 
           icon={<Users size={20} />} 
           accent="text-blue-700 bg-blue-100/80" 
         />

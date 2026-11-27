@@ -1,68 +1,57 @@
-from geopy.distance import geodesic
+"""Volunteer ranking for an incident.
+
+score = 0.5 * skill + 0.35 * distance + 0.15 * reliability, each on 0-100.
+Only volunteers within MAX_DISTANCE_KM are considered. The caller passes only
+volunteers that are available and have no open task.
+"""
 from typing import List
-from models import Volunteer, Incident
 
-def calculate_match_score(volunteer: Volunteer, incident: Incident) -> float:
-    """
-    Match Score = (Skill Score * 0.4) + (Distance Score * 0.3) + (Reliability * 0.2) + (Consistency * 0.1)
-    All components normalized to 0-100.
-    """
-    # 1. Skill Match (40% weight) - Top Notch accuracy
-    # Check if multiple skills match or specific keywords
-    v_skills = [s.strip().lower() for s in volunteer.skills.split(',')]
-    i_type = incident.type.lower()
-    
-    # Exact match is 100, partial might be lower
-    skill_score = 0
-    if i_type in v_skills:
-        skill_score = 100
-    else:
-        # Check for related skills
-        related_skills = {
-            "medical": ["first aid", "doctor", "nurse", "paramedic"],
-            "food": ["distribution", "cooking", "logistics"],
-            "rescue": ["swimming", "climbing", "firefighting"]
-        }
-        for category, keywords in related_skills.items():
-            if i_type == category and any(k in v_skills for k in keywords):
-                skill_score = 75
-                break
+from geopy.distance import geodesic
 
-    # 2. Distance Score (30% weight) - Precision mapping
-    dist = geodesic((incident.latitude, incident.longitude), (volunteer.latitude, volunteer.longitude)).km
-    # Using an exponential decay for distance to prioritize very close volunteers
-    # Score 100 at 0km, Score 0 at 50km
-    distance_score = max(0, 100 * (1 - (dist / 50)))
-    
-    # 3. Reliability (20% weight)
-    reliability_base = volunteer.reliability_score * 100
-    
-    # 4. Consistency/Availability (10% weight)
-    availability_score = 100 if volunteer.is_available else 0
-    
-    # Weighted Average
-    total_score = (
-        (skill_score * 0.4) + 
-        (distance_score * 0.3) + 
-        (reliability_base * 0.2) + 
-        (availability_score * 0.1)
-    )
-    
-    return round(total_score, 2)
+MAX_DISTANCE_KM = 50.0
 
-def find_best_volunteers(incident: Incident, volunteers: List[Volunteer], limit: int = 3) -> List[dict]:
-    scored_volunteers = []
+RELATED_SKILLS = {
+    "medical": {"first aid", "doctor", "nurse", "paramedic", "triage"},
+    "food": {"distribution", "cooking", "logistics"},
+    "water": {"logistics", "plumbing", "distribution"},
+    "shelter": {"construction", "logistics"},
+    "rescue": {"swimming", "climbing", "firefighting", "transport"},
+}
+
+
+def parse_skills(raw: str) -> set[str]:
+    return {s.strip().lower() for s in (raw or "").split(",") if s.strip()}
+
+
+def skill_score(skills: set[str], incident_type: str) -> float:
+    kind = (incident_type or "").lower()
+    if kind in skills:
+        return 100.0
+    if skills & RELATED_SKILLS.get(kind, set()):
+        return 60.0
+    return 0.0
+
+
+def distance_km(incident, volunteer) -> float:
+    return geodesic((incident.latitude, incident.longitude), (volunteer.latitude, volunteer.longitude)).km
+
+
+def calculate_match_score(volunteer, incident, dist_km: float | None = None) -> float:
+    dist = distance_km(incident, volunteer) if dist_km is None else dist_km
+    distance_part = max(0.0, 100.0 * (1 - dist / MAX_DISTANCE_KM))
+    reliability_part = max(0.0, min(1.0, float(volunteer.reliability_score or 0))) * 100
+    total = 0.5 * skill_score(parse_skills(volunteer.skills), incident.type) + 0.35 * distance_part + 0.15 * reliability_part
+    return round(total, 2)
+
+
+def find_best_volunteers(incident, volunteers: List, limit: int = 3) -> List[dict]:
+    scored = []
     for v in volunteers:
-        # Strict Validation: Only consider available volunteers within a 50km radius
-        dist = geodesic((incident.latitude, incident.longitude), (v.latitude, v.longitude)).km
-        if v.is_available and dist <= 50:
-            score = calculate_match_score(v, incident)
-            scored_volunteers.append({
-                "volunteer": v,
-                "score": score,
-                "distance_km": round(dist, 2)
-            })
-    
-    # Sort by highest score
-    scored_volunteers.sort(key=lambda x: x["score"], reverse=True)
-    return scored_volunteers[:limit]
+        if not v.is_available:
+            continue
+        dist = distance_km(incident, v)
+        if dist > MAX_DISTANCE_KM:
+            continue
+        scored.append({"volunteer": v, "score": calculate_match_score(v, incident, dist), "distance_km": round(dist, 2)})
+    scored.sort(key=lambda x: (x["score"], -x["distance_km"]), reverse=True)
+    return scored[:limit]

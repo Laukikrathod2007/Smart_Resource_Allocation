@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import axios from 'axios';
 import { 
   RefreshCw, 
@@ -24,7 +24,19 @@ import ChatbotPopup from './components/ChatbotPopup';
 
 const apiHost = typeof window !== 'undefined' ? window.location.hostname : 'localhost';
 const apiBaseUrl = import.meta.env.VITE_API_BASE_URL || `http://${apiHost}:8000`;
-const api = axios.create({ baseURL: apiBaseUrl });
+const api = axios.create({ baseURL: apiBaseUrl, timeout: 20000 });
+
+// Real device location if the user allows it; otherwise none, and the server marks the report
+// as "location approximate" instead of inventing coordinates.
+const getBrowserLocation = () =>
+  new Promise((resolve) => {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) return resolve({});
+    navigator.geolocation.getCurrentPosition(
+      (pos) => resolve({ latitude: pos.coords.latitude, longitude: pos.coords.longitude }),
+      () => resolve({}),
+      { timeout: 5000, maximumAge: 60000 }
+    );
+  });
 
 const ROLE_LABELS = {
   admin: 'Admin',
@@ -37,7 +49,7 @@ const TAB_ACCESS = {
   predictive: ['admin', 'operator', 'viewer'],
   incidents: ['admin', 'operator', 'viewer'],
   map: ['admin', 'operator', 'viewer'],
-  volunteers: ['admin', 'operator', 'viewer'],
+  volunteers: ['admin', 'operator'],
   analytics: ['admin', 'operator', 'viewer'],
   manual: ['admin', 'operator', 'viewer'],
   assignments: ['admin', 'operator'],
@@ -55,12 +67,13 @@ function App() {
   const [currentUser, setCurrentUser] = useState(null);
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState('');
-  const [email, setEmail] = useState('admin@smartresource.local');
-  const [password, setPassword] = useState('Admin@12345');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [incidents, setIncidents] = useState([]);
   const [volunteers, setVolunteers] = useState([]);
   const [tasks, setTasks] = useState([]);
   const [riskZones, setRiskZones] = useState([]);
+  const [serverStats, setServerStats] = useState(null);
 
   const [fieldReport, setFieldReport] = useState('');
   const [reportTitle, setReportTitle] = useState('');
@@ -95,6 +108,8 @@ function App() {
   const canOperate = currentRole === 'admin' || currentRole === 'operator';
   const canAccessTab = (tab) => (TAB_ACCESS[tab] || []).includes(currentRole);
   const getRoleLabel = (role) => ROLE_LABELS[role] || role || 'Viewer';
+  // Fall back to the dashboard if the current role can't see the selected tab.
+  const visibleTab = canAccessTab(activeTab) ? activeTab : 'dashboard';
 
   const notify = (message, type = 'success') => {
     if (type === 'success') {
@@ -130,16 +145,21 @@ function App() {
 
   const fetchData = async () => {
     try {
-      const [incRes, volRes, taskRes, riskRes] = await Promise.all([
-        api.get('/incidents'), 
-        api.get('/volunteers'), 
-        api.get('/tasks'),
-        api.get('/risk-zones')
+      const role = localStorage.getItem('auth_role') || currentRole;
+      const operator = role === 'admin' || role === 'operator';
+      const [incRes, riskRes, statsRes, volRes, taskRes] = await Promise.all([
+        api.get('/incidents'),
+        api.get('/risk-zones'),
+        api.get('/stats'),
+        // Volunteer locations and tasks are coordinator-only on the server.
+        operator ? api.get('/volunteers') : Promise.resolve({ data: [] }),
+        operator ? api.get('/tasks') : Promise.resolve({ data: [] }),
       ]);
       setIncidents(incRes.data || []);
       setVolunteers(volRes.data || []);
       setTasks(taskRes.data || []);
       setRiskZones(riskRes.data || []);
+      setServerStats(statsRes.data || null);
     } catch (err) {
       if (err?.response?.status === 401) {
         setAuthToken('');
@@ -173,12 +193,19 @@ function App() {
     }
   };
 
+  // Effects call the latest versions of these functions through a ref, so the
+  // 10 s poll and the "online" listener never run a stale closure.
+  const latest = useRef({});
+  useEffect(() => {
+    latest.current = { fetchCurrentUser, fetchData, flushOfflineReports };
+  });
+
   useEffect(() => {
     if (!authToken) return;
     const load = async () => {
       try {
-        await fetchCurrentUser();
-        await fetchData();
+        await latest.current.fetchCurrentUser();
+        await latest.current.fetchData();
       } catch {
         setAuthToken('');
         setCurrentUser(null);
@@ -191,18 +218,11 @@ function App() {
 
   useEffect(() => {
     if (!authToken) return;
-    const onOnline = () => {
-      flushOfflineReports();
-    };
+    const onOnline = () => latest.current.flushOfflineReports();
     window.addEventListener('online', onOnline);
     return () => window.removeEventListener('online', onOnline);
-  }, [authToken, pendingReports]);
+  }, [authToken]);
 
-  useEffect(() => {
-    if (!canAccessTab(activeTab)) {
-      setActiveTab('dashboard');
-    }
-  }, [activeTab, currentRole]);
 
   const handleLogin = async () => {
     setAuthLoading(true);
@@ -242,32 +262,29 @@ function App() {
     return { totalIncidents, activeVolunteers, resolved, inProgress };
   }, [incidents, volunteers]);
 
+  // Every number here is counted from stored records. Nothing is estimated or hardcoded.
   const impactMetrics = useMemo(() => {
     const resolvedItems = incidents.filter((item) => normalizeStatus(item.status) === 'resolved');
     const urgentItems = incidents.filter(
-      (item) => normalizeStatus(item.status) !== 'resolved' && Number(item.priority_score || 0) >= 70
+      (item) => !['resolved', 'cancelled'].includes(normalizeStatus(item.status)) && Number(item.severity || 0) >= 8
     );
     const areasCovered = new Set(
-      incidents.map((item) => `${Number(item.latitude || 0).toFixed(2)},${Number(item.longitude || 0).toFixed(2)}`)
+      incidents
+        .filter((item) => !item.location_approx)
+        .map((item) => `${Number(item.latitude || 0).toFixed(2)},${Number(item.longitude || 0).toFixed(2)}`)
     ).size;
-    const volunteerEfficiency = volunteers.length
-      ? Math.min(100, Math.round((resolvedItems.length / volunteers.length) * 100))
-      : 0;
-    const familiesHelped = resolvedItems.reduce(
-      (sum, item) => sum + Math.max(1, Math.round(Number(item.people_affected || 1) / 4)),
-      0
-    );
     const resolutionRate = incidents.length ? Math.round((resolvedItems.length / incidents.length) * 100) : 0;
     return {
-      familiesHelped,
+      peopleReached: serverStats?.people_reached_reported ?? 0,
       requestsResolved: resolvedItems.length,
       areasCovered,
-      volunteerEfficiency,
       pendingUrgentRequests: urgentItems.length,
-      communityImpactScore: Math.min(100, Math.round((resolutionRate * 0.6) + (volunteerEfficiency * 0.4))),
       resolutionRate,
+      medianResolutionHours: serverStats?.median_resolution_hours ?? null,
+      completedTasks: serverStats?.completed_tasks ?? 0,
+      byChannel: serverStats?.by_channel || {},
     };
-  }, [incidents, volunteers]);
+  }, [incidents, serverStats]);
 
   const filteredIncidents = useMemo(() => {
     return incidents.filter((item) => {
@@ -302,13 +319,9 @@ function App() {
         notify('Only coordinators and admins can submit community needs.', 'error');
         return;
       }
-      const lat = 19.07 + Math.random() * 0.05;
-      const lng = 72.87 + Math.random() * 0.05;
       const payload = {
         text: `${reportTitle}. ${reportDescription}. Category: ${reportCategory}. Severity: ${reportSeverity}`,
-        latitude: lat,
-        longitude: lng,
-        phone_number: '+919876543210',
+        ...(await getBrowserLocation()),
       };
       if (!navigator.onLine) {
         enqueueOfflineReport(payload);
@@ -335,13 +348,9 @@ function App() {
         notify('Only coordinators and admins can run AI intake.', 'error');
         return;
       }
-      const lat = 19.07 + Math.random() * 0.05;
-      const lng = 72.87 + Math.random() * 0.05;
       const payload = {
         text: fieldReport,
-        latitude: lat,
-        longitude: lng,
-        phone_number: '+919876543210',
+        ...(await getBrowserLocation()),
       };
       if (!navigator.onLine) {
         enqueueOfflineReport(payload);
@@ -397,8 +406,7 @@ function App() {
       await api.post(`/tasks/${taskId}/proof`, {
         photo_url: photoUrl,
         completion_notes: completionNotes,
-        latitude: 19.076,
-        longitude: 72.8777,
+        ...(await getBrowserLocation()),
       });
       await fetchData();
       notify('Task proof submitted and community need closed.');
@@ -442,7 +450,7 @@ function App() {
   return (
     <div className="min-h-screen text-slate-100 flex font-sans bg-[#070b1f]" dir={language === 'AR' ? 'rtl' : 'ltr'}>
       <Sidebar
-        activeTab={activeTab}
+        activeTab={visibleTab}
         setActiveTab={setActiveTab}
         language={language}
         onLanguageChange={setLanguage}
@@ -453,15 +461,8 @@ function App() {
       />
 
       <main className={`flex-1 ${sidebarCollapsed ? 'ml-20' : 'ml-64'} min-h-screen relative transition-all duration-200`}>
-        {/* Contact strip */}
-        <div className="h-10 bg-emerald-600/95 text-white flex items-center justify-end px-6 gap-8 text-[11px] font-semibold sticky top-0 z-20 border-b border-emerald-500/40">
-          <span>Contact &amp; Report:</span>
-          <span>Call Toll-Free: 1800-123-4567</span>
-          <span>WhatsApp: +1-555-123-4567</span>
-        </div>
-
         {/* Utility row */}
-        <div className="h-14 bg-slate-900/75 backdrop-blur-xl border-b border-slate-700 flex items-center justify-between px-6 sticky top-10 z-10">
+        <div className="h-14 bg-slate-900/75 backdrop-blur-xl border-b border-slate-700 flex items-center justify-between px-6 sticky top-0 z-10">
           <div className="flex items-center gap-4">
             <div className="hidden lg:flex items-center gap-2 text-[11px] text-slate-200 bg-slate-800/80 px-3 py-1.5 rounded-full border border-slate-600">
               <ShieldCheck size={13} className="text-emerald-600" />
@@ -499,9 +500,9 @@ function App() {
         </div>
 
         <div className="pb-20">
-          {activeTab === 'dashboard' && <DashboardPage incidents={incidents} volunteers={volunteers} stats={stats} riskZones={riskZones} t={t} impactMetrics={impactMetrics} />}
-          {activeTab === 'predictive' && <PredictiveIntelligencePage incidents={incidents} riskZones={riskZones} />}
-          {activeTab === 'incidents' && (
+          {visibleTab === 'dashboard' && <DashboardPage incidents={incidents} volunteers={volunteers} stats={stats} t={t} impactMetrics={impactMetrics} />}
+          {visibleTab === 'predictive' && <PredictiveIntelligencePage incidents={incidents} riskZones={riskZones} />}
+          {visibleTab === 'incidents' && (
             <IncidentsPage
               incidents={filteredIncidents}
               incidentSearch={incidentSearch}
@@ -515,7 +516,7 @@ function App() {
               canOperate={canOperate}
             />
           )}
-          {activeTab === 'map' && (
+          {visibleTab === 'map' && (
              <div className="p-8 mt-10 space-y-6">
                 <div className="mb-8">
                   <h1 className="text-4xl font-bold text-slate-100 tracking-tight">{t('map_view')}</h1>
@@ -565,7 +566,7 @@ function App() {
                 </div>
              </div>
           )}
-          {activeTab === 'volunteers' && (
+          {visibleTab === 'volunteers' && (
              <div className="p-8 mt-10">
                 <div className="mb-8">
                   <h1 className="text-4xl font-bold text-slate-100 tracking-tight">{t('volunteers')}</h1>
@@ -574,7 +575,7 @@ function App() {
                 <VolunteerList volunteers={volunteers} tasks={tasks} />
              </div>
           )}
-          {activeTab === 'assignments' && canOperate && (
+          {visibleTab === 'assignments' && canOperate && (
             <AssignmentsPage 
               incidents={incidents} 
               volunteers={volunteers} 
@@ -588,7 +589,7 @@ function App() {
               onSubmitProof={submitTaskProof}
             />
           )}
-          {activeTab === 'report' && canOperate && (
+          {visibleTab === 'report' && canOperate && (
             <ReportPage
               reportTitle={reportTitle}
               reportDescription={reportDescription}
@@ -603,7 +604,7 @@ function App() {
               onOpenAgent={() => setActiveTab('agent')}
             />
           )}
-          {activeTab === 'agent' && canOperate && (
+          {visibleTab === 'agent' && canOperate && (
             <AIAgentPage
               fieldReport={fieldReport}
               setFieldReport={setFieldReport}
@@ -612,8 +613,8 @@ function App() {
               agentResult={agentResult}
             />
           )}
-          {activeTab === 'analytics' && <AnalyticsPage impactMetrics={impactMetrics} />}
-          {activeTab === 'manual' && <UserManualPage />}
+          {visibleTab === 'analytics' && <AnalyticsPage impactMetrics={impactMetrics} />}
+          {visibleTab === 'manual' && <UserManualPage />}
         </div>
       </main>
 

@@ -15,7 +15,7 @@ import {
 
 const Sidebar = ({ activeTab, setActiveTab, language, onLanguageChange, t, currentUserRole = 'viewer', collapsed = false, onToggleCollapse }) => {
   const canOperate = currentUserRole === 'admin' || currentUserRole === 'operator';
-  const canAccess = (tabId) => canOperate || !['assignments', 'report', 'agent'].includes(tabId);
+  const canAccess = (tabId) => canOperate || !['assignments', 'report', 'agent', 'volunteers'].includes(tabId);
   const sections = [
     {
       title: t('operations'),
@@ -25,7 +25,7 @@ const Sidebar = ({ activeTab, setActiveTab, language, onLanguageChange, t, curre
         { id: 'map', label: t('map_view'), icon: <MapIcon size={18} /> },
         { id: 'volunteers', label: t('volunteers'), icon: <Users size={18} /> },
         { id: 'assignments', label: t('assignments'), icon: <ClipboardList size={18} /> },
-        { id: 'predictive', label: t('predictive_intelligence') || 'Predictive Intelligence', icon: <Radar size={18} /> },
+        { id: 'predictive', label: t('predictive_intelligence'), icon: <Radar size={18} /> },
       ]
     },
     {

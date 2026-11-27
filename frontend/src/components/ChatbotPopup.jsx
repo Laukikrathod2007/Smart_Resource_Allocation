@@ -3,8 +3,7 @@ import axios from 'axios';
 import { MessageCircle, Send, X } from 'lucide-react';
 
 const apiBaseUrl = import.meta.env.VITE_API_BASE_URL || `http://${window.location.hostname}:8000`;
-const chatbotSecret = import.meta.env.VITE_CHATBOT_WEBHOOK_SECRET || '';
-const api = axios.create({ baseURL: apiBaseUrl });
+const api = axios.create({ baseURL: apiBaseUrl, timeout: 20000 });
 
 export default function ChatbotPopup({ open, onToggle, onIncidentLogged }) {
   const [text, setText] = useState('');
@@ -22,28 +21,26 @@ export default function ChatbotPopup({ open, onToggle, onIncidentLogged }) {
     setMessages((prev) => [...prev, { id: Date.now(), sender: 'user', text: payloadText }]);
     setSending(true);
     try {
+      // The popup is only shown to signed-in coordinators, so it uses their token.
+      // The server-to-server chatbot secret is never shipped to the browser.
       const token = localStorage.getItem('auth_token');
-      const endpoint = token ? '/report' : '/chatbot/report';
-      const headers = token
-        ? { Authorization: `Bearer ${token}` }
-        : (chatbotSecret ? { 'X-Chatbot-Secret': chatbotSecret } : {});
-      const res = await api.post(endpoint, {
-        text: payloadText,
-        latitude: 19.076,
-        longitude: 72.8777,
-        phone_number: '+919876543210',
-      }, { headers });
+      if (!token) throw new Error('Please sign in to log a need.');
+      const res = await api.post('/report', { text: payloadText }, { headers: { Authorization: `Bearer ${token}` } });
       onIncidentLogged?.();
+      const d = res.data;
+      const people = d.people_known ? `${d.people_affected} people` : 'people count not stated';
+      const assigned = d.assigned_volunteer_id ? 'volunteer assigned' : 'waiting for a coordinator (no location)';
       setMessages((prev) => [
         ...prev,
         {
           id: Date.now() + 1,
           sender: 'bot',
-          text: `Community need #${res.data.incident_id || res.data.id} logged. Type: ${res.data.type}, urgency: ${res.data.severity}, score: ${Math.round(res.data.priority_score || 0)}.`,
+          text: `Need #${d.incident_id} logged. Type: ${d.type}, urgency ${d.severity}/10, ${people}, ${assigned}.`,
         },
       ]);
     } catch (error) {
-      const detail = error?.response?.data?.detail || 'Unable to process community need.';
+      const rawDetail = error?.response?.data?.detail;
+      const detail = typeof rawDetail === 'string' ? rawDetail : (error?.message || 'Unable to process community need.');
       setMessages((prev) => [...prev, { id: Date.now() + 2, sender: 'bot', text: `Error: ${detail}` }]);
     } finally {
       setSending(false);

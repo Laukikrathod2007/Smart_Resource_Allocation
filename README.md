@@ -1,208 +1,74 @@
 # Smart Resource Allocation
 
-Smart Resource Allocation is an AI-assisted NGO coordination platform for converting community requests into structured support actions. It combines WhatsApp and web intake, role-based access control, volunteer assignment, predictive risk visibility, and impact-focused dashboards in a single workflow.
+NGO coordinators get community requests from WhatsApp, phone calls and field notes, and the requests are scattered and unstructured. This app turns each message into a structured need (category, urgency, people affected), ranks it, and assigns the nearest free volunteer with the right skill.
 
-## Highlights
-- Community need intake from web forms, chatbot, and WhatsApp
-- AI-assisted extraction of category, urgency, and people affected
-- Role-based access for `admin`, `operator`, and `viewer`
-- Volunteer matching with active task tracking and proof submission
-- Predictive risk-zone panels and low-connectivity support
-- NGO/social-impact themed UI with impact metrics and analytics
+Status: working prototype. It has no production users yet. See [Known limits](#known-limits).
 
-## Tech Stack
-- **Frontend**: React, Vite, Tailwind CSS, Axios, React Leaflet
-- **Backend**: FastAPI, SQLAlchemy, Pydantic
-- **Auth**: JWT-based authentication with RBAC
-- **Database**: SQLite for local demo, PostgreSQL-ready for production
-- **AI**: Gemini with heuristic fallback parsing
-- **Messaging**: Twilio WhatsApp Sandbox webhook
-
-## Demo Access
-Default bootstrap admin:
-- Email: `admin@smartresource.local`
-- Password: `Admin@12345`
-
-UI role label mapping:
-- `admin` -> `Admin`
-- `operator` -> `Coordinator`
-- `viewer` -> `Viewer`
-
-## Local Development
-
-### Backend setup
+## Quick start (Windows, Python 3.11, Node 22)
 ```powershell
-cd C:\Users\LAUKIK\Desktop\SmartResource\backend
-python -m venv venv
-.\venv\Scripts\activate
-python -m pip install -r requirements.txt
+cd backend; python -m venv venv; .\venv\Scripts\pip install -r requirements-dev.txt
+copy .env.example .env      # then set JWT_SECRET, BOOTSTRAP_ADMIN_EMAIL, BOOTSTRAP_ADMIN_PASSWORD
+.\venv\Scripts\python -m uvicorn main:app --port 8000
+cd ..\frontend; copy .env.example .env; npm ci
+npm run dev                 # open http://localhost:5173 and sign in with the bootstrap admin
 ```
+Check it's running: `curl http://localhost:8000/health`. API docs are at `http://localhost:8000/docs`.
 
-Create `backend\.env` with your local secrets and API keys.
+## Results
+Extraction accuracy on 60 hand-labelled messages: 36 English, 14 Hinglish, 7 Hindi in Devanagari, 3 Romanized Marathi. Reproduce with `python eval/score.py` from `backend/`.
 
-Run backend:
-```powershell
-cd C:\Users\LAUKIK\Desktop\SmartResource
-.\start_backend.bat
-```
+| System | Category accuracy | Urgent precision | Urgent recall | Urgent F1 | People-count accuracy | p95 latency |
+|---|---|---|---|---|---|---|
+| Baseline (always the most common category) | 0.267 | 0.0 | 0.0 | 0.0 | 0.400 | ~0 ms |
+| Keyword heuristic (offline fallback) | **0.733** | 1.0 | 0.6 | 0.75 | **0.683** | 0.45 ms |
+| Gemini | not measured. On 2026-11-27 all 60 calls returned HTTP 429 (quota exhausted). Re-run with `python eval/score.py --with-llm` | | | | | |
 
-Backend URLs:
-- API: `http://localhost:8000`
-- Docs: `http://localhost:8000/docs`
+Caveat: I labelled the set myself while writing the heuristic, so the heuristic score is optimistic. A blind set labelled by someone else is the next step.
 
-### Frontend setup
-```powershell
-cd C:\Users\LAUKIK\Desktop\SmartResource\frontend
-npm install
-```
+Pipeline overhead: `POST /report` measured over 200 in-process requests, on the heuristic path with SQLite, gives p50 11.6 ms and p95 16.0 ms (`python scripts/bench.py`). This excludes network time and LLM time. Each LLM call is capped at 6 s.
 
-Create `frontend\.env` with your local frontend config.
+Cost per request: $0 on the heuristic path. The Gemini cost was not measured.
 
-Run frontend:
-```powershell
-cd C:\Users\LAUKIK\Desktop\SmartResource
-.\start_frontend.bat
-```
+## What it does
+- **Intake**: a Twilio WhatsApp webhook (signature-verified), a coordinator web form and in-app chat, and a server-to-server chatbot endpoint.
+- **Extraction**: Gemini first, then an OpenAI-compatible API, then a keyword heuristic that handles English, Hinglish and Devanagari keywords. If the message doesn't say how many people are affected, the count is stored as unknown. Nothing is guessed.
+- **Priority**: a 1-100 score from severity plus log(people). The formula is in `logic/scoring.py`.
+- **Matching**: ranks free volunteers within 50 km by skill (50%), distance (35%) and reliability (15%). A database index guarantees a volunteer never has two open tasks.
+- **Roles**: Admin creates accounts. Coordinators handle intake and assignment. Viewers see needs and hotspots but not volunteer locations.
+- **Dashboards**: every number is counted from stored records (`GET /stats`).
+- **Hotspots**: past needs grouped on a grid of about 5 km. This describes what happened. It does not forecast.
 
-Frontend runs on the Vite URL printed in the terminal, typically `http://localhost:5173` or the next available port.
+## Tests
+`cd backend; .\venv\Scripts\python -m pytest -q` runs 41 tests: auth and roles, intake, matching, the Twilio signature check, rate limits, AI outage, junk and quota fallbacks, and the circuit breaker. CI runs the backend tests, the eval, and the frontend lint and build on every push (`.github/workflows/ci.yml`).
 
-### Seed demo data
-The project is designed to keep demo/sample data.
+## Known limits
+- No real users or pilot yet. Every number above comes from test data.
+- The eval set is small (60 messages) and self-labelled. Marathi has only 3 examples.
+- Volunteers have no app. A coordinator records task proof on their behalf as a photo URL, with no file upload.
+- Reports without a location fall back to a default map centre, are marked approximate, and are not auto-assigned.
+- The rate limiter and polling are single-process. There are no websockets.
+- SQLite by default. Postgres is supported through `DATABASE_URL`, but only SQLite is tested in CI.
+- There are no migrations framework, only additive column upgrades (see `DECISIONS.md`).
 
-Seed volunteers from the bootstrap admin account:
-```powershell
-python -c "import requests; t=requests.post('http://localhost:8000/auth/login',json={'email':'admin@smartresource.local','password':'Admin@12345'}).json()['access_token']; print(requests.post('http://localhost:8000/seed',headers={'Authorization':'Bearer '+t}).text)"
-```
+## Real failures found and fixed
+Case 1: "food needed near ward 5". Expected an unknown people count, got 5. Cause: the regex took any number. Fix: a number must be followed by a people word. Test: `test_ward_number_is_not_people`.
 
-## Required Environment Variables
+Case 2: a message with no count. Expected the same output every time, got a random 10 to 50. Cause: `random.randint` in the fallback. Fix: store the count as unknown. Test: `test_no_count_is_deterministic`.
 
-### Backend
-Typical backend values:
-```env
-DATABASE_URL=sqlite:///./smart_resource.db
-JWT_SECRET=your_jwt_secret
-AI_PROVIDER=gemini
-GEMINI_API_KEY=your_gemini_api_key
-GEMINI_API_URL=https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent
-TWILIO_AUTH_TOKEN=your_twilio_auth_token
-TWILIO_ENFORCE_SIGNATURE=true
-TWILIO_ALLOW_UNVERIFIED_ON_FAILURE=true
-TWILIO_WEBHOOK_URL=https://your-public-url/whatsapp/webhook
-CHATBOT_WEBHOOK_SECRET=your_chatbot_secret
-BOOTSTRAP_ADMIN_EMAIL=admin@smartresource.local
-BOOTSTRAP_ADMIN_PASSWORD=Admin@12345
-BOOTSTRAP_ADMIN_NAME=Platform Admin
-```
+Case 3: nine reports arrive with seven free volunteers. Expected seven unique assignments. Risk: a read-then-write race could double-book. Fix: a unique partial index plus retrying the next candidate. Test: `test_volunteer_never_double_booked`.
 
-### Frontend
-```env
-VITE_API_BASE_URL=http://127.0.0.1:8000
-VITE_CHATBOT_WEBHOOK_SECRET=your_chatbot_secret
-```
+Case 4: the startup seed and `/seed` both inserted volunteers. Expected 7, the local DB had 12, with 5 duplicate names. Fix: idempotent seeding. Test: `test_seed_is_idempotent`.
 
-## WhatsApp / Twilio Local Pipeline
+Case 5: 17 of 30 local incidents shared one hardcoded phone number, and 3 more had a malformed 13-digit number that the validator accepted. Fix: the frontend no longer sends a phone number, numbers are validated as 8 to 15 digits, and they're stored as hashes. Test: `test_phone_is_not_stored_in_plaintext`.
 
-### 1. Start the backend locally
-```powershell
-cd C:\Users\LAUKIK\Desktop\SmartResource
-.\start_backend.bat
-```
+Case 6: Gemini down or returning prose. Expected the request to still succeed. Fix: catch the error, time out after 6 s, and fall back to the heuristic. Tests: `test_ai_provider_down_falls_back`, `test_ai_returns_junk_falls_back`.
 
-### 2. Open a public tunnel
-```powershell
-cloudflared tunnel --url http://localhost:8000 --protocol http2 --edge-ip-version 4
-```
+Case 7: on 2026-11-27, during the Gemini eval run, every call came back `429 RESOURCE_EXHAUSTED` and the free-tier quota was used up. In the app, requests still succeeded through the heuristic. The eval showed a misleading 0.0. Fix: the eval now counts provider errors and warns when a score isn't a real measurement. A circuit breaker also skips Gemini for 60 s after a 429, a 5xx or a timeout, so only the first request in a quota outage pays for the failed call. Tests: `test_quota_error_trips_breaker`, `test_bad_json_does_not_trip_breaker`.
 
-Copy the generated public URL such as:
-`https://example.trycloudflare.com`
+Heuristic misses from the eval run, still open: "kids have not eaten" was classified as shelter, "not breathing" as rescue, "hand pump broken" as general, and "landslide ... buried" as general. The heuristic has no concept of eating, breathing or burial. An LLM should handle these, which is still to be measured.
 
-### 3. Update backend env
-Set:
-```env
-TWILIO_WEBHOOK_URL=https://example.trycloudflare.com/whatsapp/webhook
-```
+## Docs
+[ARCHITECTURE.md](ARCHITECTURE.md) · [DECISIONS.md](DECISIONS.md) · [RUNBOOK.md](RUNBOOK.md) · [SECURITY.md](SECURITY.md)
 
-Restart the backend.
-
-### 4. Configure Twilio WhatsApp Sandbox
-In Twilio Console -> Messaging -> Try it out -> WhatsApp Sandbox:
-- Incoming webhook URL: `https://example.trycloudflare.com/whatsapp/webhook`
-- Method: `POST`
-
-### 5. Test from WhatsApp
-Send a message like:
-`food support required near ward 5 for 20 people`
-
-Expected behavior:
-- Twilio receives the message
-- backend logs the request
-- dashboard updates
-- sender receives a confirmation reply
-
-## Render Deployment
-
-### Backend service
-Create or update a Render **Web Service** with:
-- **Root Directory**: `backend`
-- **Build Command**:
-  ```bash
-  pip install -r requirements.txt
-  ```
-- **Start Command**:
-  ```bash
-  uvicorn main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips=*
-  ```
-
-Recommended backend Render env vars:
-```env
-DATABASE_URL=sqlite:///./smart_resource.db
-JWT_SECRET=your_jwt_secret
-AI_PROVIDER=gemini
-GEMINI_API_KEY=your_gemini_api_key
-GEMINI_API_URL=https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent
-TWILIO_AUTH_TOKEN=your_twilio_auth_token
-TWILIO_ENFORCE_SIGNATURE=true
-TWILIO_ALLOW_UNVERIFIED_ON_FAILURE=false
-CHATBOT_WEBHOOK_SECRET=your_chatbot_secret
-BOOTSTRAP_ADMIN_EMAIL=admin@smartresource.local
-BOOTSTRAP_ADMIN_PASSWORD=Admin@12345
-BOOTSTRAP_ADMIN_NAME=Platform Admin
-TWILIO_WEBHOOK_URL=https://your-backend-service.onrender.com/whatsapp/webhook
-```
-
-### Frontend service
-Create or update a Render **Static Site** with:
-- **Root Directory**: `frontend`
-- **Build Command**:
-  ```bash
-  npm install && npm run build
-  ```
-- **Publish Directory**: `dist`
-
-Frontend Render env vars:
-```env
-VITE_API_BASE_URL=https://your-backend-service.onrender.com
-VITE_CHATBOT_WEBHOOK_SECRET=your_chatbot_secret
-```
-
-### Deployment order
-1. Deploy backend first
-2. Copy the backend Render URL
-3. Update frontend `VITE_API_BASE_URL`
-4. Deploy frontend
-5. Update Twilio webhook URL if using WhatsApp
-6. Test login, dashboard, reports, and chatbot
-
-## Git / Security Notes
-- Never commit `backend/.env`, `frontend/.env`, tokens, or API keys
-- `.gitignore` excludes `venv`, `node_modules`, local databases, and local build output
-- Use PostgreSQL on Render for a more production-safe setup if persistence matters
-
-## Project Positioning
-This version is tailored as a Google Solution Challenge / social-impact demo:
-- NGO-oriented wording and workflows
-- impact analytics and dashboard storytelling
-- real WhatsApp intake pipeline
-- production-safe minimal RBAC
-- demo-ready admin bootstrapping and sample volunteers
-
+## Deploy
+See [RUNBOOK.md](RUNBOOK.md). Use PostgreSQL on Render, because its disk is wiped on every deploy.

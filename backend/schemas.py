@@ -1,58 +1,48 @@
-from pydantic import BaseModel, Field, validator
 import re
-
-from typing import List, Optional
 from datetime import datetime
+from typing import Optional
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
 from models import IncidentStatus, UserRole
 
-class ReporterBase(BaseModel):
-    phone_number: str
-    name: Optional[str] = None
+PHONE_RE = re.compile(r"^\+?\d{8,15}$")
+EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
-class Reporter(ReporterBase):
+
+class ORMModel(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+
+class Incident(ORMModel):
     id: int
-    reliability_score: float
-
-    class Config:
-        from_attributes = True
-
-class IncidentBase(BaseModel):
-    type: str = Field(..., min_length=2, max_length=50)
-    description: str = Field(..., min_length=5)
-    latitude: float = Field(..., ge=-90, le=90)
-    longitude: float = Field(..., ge=-180, le=180)
-    severity: int = Field(..., ge=1, le=10)
-    people_affected: int = Field(..., ge=0)
-
-class IncidentCreate(IncidentBase):
-    phone_number: str  # To link to/create reporter
-
-class Incident(IncidentBase):
-    id: int
+    type: str
+    description: str
+    latitude: float
+    longitude: float
+    location_approx: bool = False
+    severity: int
+    people_affected: int
+    people_known: bool = True
     priority_score: float
     status: IncidentStatus
+    channel: Optional[str] = None
+    ai_source: Optional[str] = None
     created_at: datetime
-    image_url: Optional[str] = None
     reporter_id: int
 
-    class Config:
-        from_attributes = True
 
-class VolunteerBase(BaseModel):
+class Volunteer(ORMModel):
+    id: int
     name: str
     skills: str
     latitude: float
     longitude: float
-    is_available: bool = True
-
-class Volunteer(VolunteerBase):
-    id: int
+    is_available: bool
     reliability_score: float
 
-    class Config:
-        from_attributes = True
 
-class Task(BaseModel):
+class Task(ORMModel):
     id: int
     incident_id: int
     volunteer_id: int
@@ -60,80 +50,102 @@ class Task(BaseModel):
     completed_at: Optional[datetime] = None
     completion_proof_url: Optional[str] = None
 
-    class Config:
-        from_attributes = True
 
 class TaskCreate(BaseModel):
-    incident_id: int
-    volunteer_id: int
+    incident_id: int = Field(..., ge=1)
+    volunteer_id: int = Field(..., ge=1)
+
 
 class TaskProofInput(BaseModel):
-    photo_url: str = Field(..., min_length=5)
+    photo_url: str = Field(..., min_length=5, max_length=500)
     completion_notes: str = Field(..., min_length=5, max_length=1000)
-    latitude: float = Field(..., ge=-90, le=90)
-    longitude: float = Field(..., ge=-180, le=180)
+    latitude: Optional[float] = Field(default=None, ge=-90, le=90)
+    longitude: Optional[float] = Field(default=None, ge=-180, le=180)
+
+    @field_validator("photo_url")
+    @classmethod
+    def must_be_http(cls, v: str) -> str:
+        if not v.lower().startswith(("http://", "https://")):
+            raise ValueError("photo_url must start with http:// or https://")
+        return v
+
 
 class IncidentStatusUpdate(BaseModel):
     status: IncidentStatus
 
 
-class UserBase(BaseModel):
-    email: str
-    full_name: Optional[str] = None
-
-
-class UserCreate(UserBase):
-    password: str = Field(..., min_length=8)
+class UserCreate(BaseModel):
+    email: str = Field(..., max_length=254)
+    full_name: Optional[str] = Field(default=None, max_length=120)
+    password: str = Field(..., min_length=10, max_length=128)
     role: UserRole = UserRole.VIEWER
 
+    @field_validator("email")
+    @classmethod
+    def valid_email(cls, v: str) -> str:
+        v = v.strip().lower()
+        if not EMAIL_RE.match(v):
+            raise ValueError("invalid email")
+        return v
 
-class User(UserBase):
+
+class User(ORMModel):
     id: int
+    email: str
+    full_name: Optional[str] = None
     role: UserRole
     is_active: bool
     created_at: datetime
 
-    class Config:
-        from_attributes = True
-
 
 class LoginInput(BaseModel):
-    email: str
-    password: str
+    email: str = Field(..., max_length=254)
+    password: str = Field(..., max_length=128)
 
 
 class TokenResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"
     user: User
-        
+
+
 class ReportInput(BaseModel):
-    text: str = Field(..., min_length=2)
-    latitude: float = Field(..., ge=-90, le=90)
-    longitude: float = Field(..., ge=-180, le=180)
-    phone_number: str
+    """A community need. Location and phone are optional; the server never invents them."""
 
-    @validator('phone_number')
-    def validate_phone(cls, v):
-        if not re.match(r'^\+?1?\d{9,15}$', v):
-            raise ValueError('Invalid phone number format')
+    text: str = Field(..., min_length=5, max_length=2000)
+    latitude: Optional[float] = Field(default=None, ge=-90, le=90)
+    longitude: Optional[float] = Field(default=None, ge=-180, le=180)
+    phone_number: Optional[str] = None
+
+    @field_validator("text")
+    @classmethod
+    def strip_text(cls, v: str) -> str:
+        v = v.strip()
+        if len(v) < 5:
+            raise ValueError("text must have at least 5 non-space characters")
         return v
-    
-    image_base64: Optional[str] = None
+
+    @field_validator("phone_number")
+    @classmethod
+    def validate_phone(cls, v: Optional[str]) -> Optional[str]:
+        if v is None or v.strip() == "":
+            return None
+        cleaned = re.sub(r"[\s\-()]", "", v)
+        if not PHONE_RE.match(cleaned):
+            raise ValueError("phone_number must be 8-15 digits, optional leading +")
+        return cleaned
 
 
-class ChatbotReportInput(ReportInput):
-    channel: Optional[str] = "web"
-
-
-class ChatbotReportResponse(BaseModel):
+class ReportResponse(BaseModel):
     incident_id: int
     status: IncidentStatus
     type: str
     severity: int
     people_affected: int
+    people_known: bool
     priority_score: float
     ai_source: str
+    assigned_volunteer_id: Optional[int] = None
 
 
 class RiskZone(BaseModel):
@@ -141,4 +153,12 @@ class RiskZone(BaseModel):
     longitude: float
     risk_score: float
     incident_count: int
+    open_count: int
     severity_index: float
+
+
+class Health(BaseModel):
+    status: str
+    database: str
+    ai_provider: str
+    version: str

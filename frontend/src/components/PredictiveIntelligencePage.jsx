@@ -14,14 +14,15 @@ export default function PredictiveIntelligencePage({ riskZones = [], incidents =
   return (
     <div className="p-8 mt-10">
       <div className="mb-8">
-        <h1 className="text-3xl font-bold text-white tracking-tight">Predictive Intelligence Section</h1>
-        <p className="text-slate-300 mt-1">Forecast-driven planning for community hotspots and low-connectivity response continuity.</p>
+        <h1 className="text-3xl font-bold text-white tracking-tight">Hotspot Analysis</h1>
+        <p className="text-slate-300 mt-1">Where needs have clustered so far, on a ~5 km grid. This describes past reports; it is not a forecast.</p>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
         <Card className="ring-1 ring-violet-400/40">
-          <h2 className="text-lg font-semibold text-slate-100 mb-4">Predictive Crisis Engine</h2>
-          <p className="text-sm text-slate-300 mb-4">Risk zones are estimated from historical community-need density and urgency patterns.</p>
+          <h2 className="text-lg font-semibold text-slate-100 mb-4">Top Hotspots</h2>
+          <p className="text-sm text-slate-300 mb-4">Score = 2 x open needs + 0.5 x all needs + 2 x average urgency. Reports without a real location are excluded.</p>
+          {topRiskZones.length === 0 && <p className="text-sm text-slate-400">No located needs yet.</p>}
           <div className="space-y-3">
             {topRiskZones.map((zone, idx) => (
               <div key={`pc-${idx}`} className="rounded-lg border border-violet-500/40 bg-violet-500/10 p-3">
@@ -30,7 +31,7 @@ export default function PredictiveIntelligencePage({ riskZones = [], incidents =
                   <p className="text-sm font-bold text-violet-200">Risk {zone.risk_score}</p>
                 </div>
                 <p className="text-xs text-slate-200 mt-1">
-                  {zone.latitude}, {zone.longitude} • {zone.incident_count} needs • urgency index {zone.severity_index}
+                  {zone.latitude}, {zone.longitude} • {zone.open_count} open / {zone.incident_count} total • avg urgency {zone.severity_index}
                 </p>
               </div>
             ))}

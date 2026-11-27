@@ -19,10 +19,15 @@ backend/venv/
 .venv/
 venv/
 
-# Env files / secrets
+# Env files / secrets (keep the .env.example templates)
 backend/.env
 frontend/.env
 .env
+.env.*
+!.env.example
+
+# Local database backups
+*.db.bak-*
 
 # Database / local state
 *.db

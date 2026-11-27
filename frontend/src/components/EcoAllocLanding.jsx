@@ -38,7 +38,7 @@ const powerCards = [
     title: 'Analytics & reporting',
     description:
       'Track fulfillment throughput, resolution rates, and community impact from a single analytics dashboard.',
-    bullets: ['Impact KPIs', 'Trends over time', 'Channel attribution'],
+    bullets: ['Impact KPIs from stored records', 'Median time to resolve', 'Channel attribution'],
     icon: <ChartNoAxesCombined size={18} />,
   },
 ];
@@ -208,7 +208,7 @@ function ImpactFlowLanding({ onEnter }) {
             </div>
             <div className="rounded-xl border border-white/10 bg-white/5 p-5">
               <div className="font-bold">Impact reporting</div>
-              <div className="text-sm text-white/70 mt-2">Track response time, families helped, volunteer efficiency, and SDG-linked outcomes.</div>
+              <div className="text-sm text-white/70 mt-2">Track resolution rate, median time to resolve, people reached and request sources, all counted from real records.</div>
             </div>
           </div>
         </section>
@@ -220,9 +220,6 @@ function ImpactFlowLanding({ onEnter }) {
           <div className="mt-7 flex flex-col sm:flex-row gap-3 justify-center">
             <button onClick={onEnter} className="h-12 px-7 rounded-xl bg-gradient-to-r from-blue-500 to-cyan-400 text-white font-semibold hover:brightness-110 transition">
               Enter Dashboard
-            </button>
-            <button className="h-12 px-7 rounded-xl bg-white/5 border border-white/20 text-slate-100 font-semibold hover:bg-white/10 transition">
-              Request a demo
             </button>
           </div>
         </section>

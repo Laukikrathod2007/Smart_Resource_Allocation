@@ -1,601 +1,430 @@
-import os
-import datetime
 import hmac
-import base64
-import hashlib
+import logging
 import math
-import html
-from urllib.parse import urlsplit, urlunsplit
+import os
+from contextlib import asynccontextmanager
 from typing import List
-from dotenv import load_dotenv
 
-import jwt
-from fastapi import FastAPI, Depends, HTTPException, status, Header, Form, Request
+from fastapi import Depends, FastAPI, Header, HTTPException, Request, status
+from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.responses import Response
+from sqlalchemy import func, text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-import models, schemas, database
-from database import engine, get_db
-from logic.scoring import calculate_priority
-from logic.matching import find_best_volunteers
-from services.ai_service import extract_incident_data
-from security import hash_password, verify_password, create_access_token, decode_access_token
+import models
+import schemas
+import schema_upgrade
+from config import DEFAULT_ADMIN_PASSWORD, settings
+from database import SessionLocal, engine, get_db
+from deps import ADMINS, ANY_ROLE, OPERATORS, get_optional_user
+from ratelimit import rate_limited
+from security import hash_password, verify_password, create_access_token
+from services import twilio_utils
+from services.pipeline import create_incident
 
-load_dotenv()
+VERSION = "1.1.0"
 
-# Create tables
-models.Base.metadata.create_all(bind=engine)
+logging.basicConfig(
+    level=os.getenv("LOG_LEVEL", "INFO"),
+    format="%(asctime)s %(levelname)s %(name)s %(message)s",
+)
+log = logging.getLogger("smartresource")
 
-app = FastAPI(title="Smart Resource Allocation API")
-security_scheme = HTTPBearer()
+DEMO_VOLUNTEERS = [
+    ("Aarav Sharma", "medical, triage", 19.0760, 72.8777, 0.92),
+    ("Priya Nair", "water, logistics", 19.0800, 72.8800, 0.89),
+    ("Rohan Patel", "shelter, construction", 19.0700, 72.8700, 0.91),
+    ("Ananya Iyer", "food, distribution", 19.0715, 72.8795, 0.95),
+    ("Vikram Singh", "rescue, transport", 19.0820, 72.8710, 0.90),
+    ("Neha Kulkarni", "medical, shelter", 19.0660, 72.8610, 0.93),
+    ("Kabir Mehta", "water, rescue", 19.0910, 72.8890, 0.88),
+]
+
+
+def seed_demo_volunteers(db: Session) -> int:
+    """Idempotent: adds only names that are not already present."""
+    existing = {name for (name,) in db.query(models.Volunteer.name).all()}
+    added = 0
+    for name, skills, lat, lon, rel in DEMO_VOLUNTEERS:
+        if name not in existing:
+            db.add(models.Volunteer(name=name, skills=skills, latitude=lat, longitude=lon, reliability_score=rel))
+            added += 1
+    db.commit()
+    return added
+
+
+def bootstrap(db: Session) -> None:
+    email = settings.bootstrap_admin_email
+    password = settings.bootstrap_admin_password
+    if email and password:
+        if password == DEFAULT_ADMIN_PASSWORD or len(password) < 10:
+            raise RuntimeError("BOOTSTRAP_ADMIN_PASSWORD must be at least 10 characters and not the old demo default")
+        if not db.query(models.User).filter(models.User.email == email).first():
+            db.add(models.User(
+                email=email, full_name=settings.bootstrap_admin_name,
+                password_hash=hash_password(password), role=models.UserRole.ADMIN, is_active=True,
+            ))
+            db.commit()
+            log.info("bootstrap admin created")
+    if settings.seed_demo_data:
+        added = seed_demo_volunteers(db)
+        if added:
+            log.info("seeded %s demo volunteers", added)
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    models.Base.metadata.create_all(bind=engine)
+    schema_upgrade.upgrade(engine)
+    db = SessionLocal()
+    try:
+        bootstrap(db)
+    finally:
+        db.close()
+    yield
+
+
+app = FastAPI(title="Smart Resource Allocation API", version=VERSION, lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=settings.cors_origins,
+    allow_credentials=False,  # auth uses a bearer header, not cookies
+    allow_methods=["GET", "POST", "PATCH"],
+    allow_headers=["Authorization", "Content-Type", "X-Chatbot-Secret"],
 )
+
 
 @app.get("/")
 def read_root():
-    return {"message": "Smart Resource Allocation API is running"}
+    return {"message": "Smart Resource Allocation API is running", "version": VERSION}
 
 
-def get_current_user(
-    credentials: HTTPAuthorizationCredentials = Depends(security_scheme),
-    db: Session = Depends(get_db),
-):
-    token = credentials.credentials
+@app.get("/health", response_model=schemas.Health)
+def health(response: Response):
+    db_state = "ok"
     try:
-        payload = decode_access_token(token)
-        user_id = int(payload.get("sub"))
-        token_role = payload.get("role")
-    except (jwt.InvalidTokenError, ValueError):
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid authentication token")
-
-    db_user = db.query(models.User).filter(models.User.id == user_id, models.User.is_active == True).first()
-    if not db_user:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found or inactive")
-    if token_role and token_role != db_user.role.value:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Authentication token role mismatch")
-    return db_user
+        with engine.connect() as conn:
+            conn.execute(text("SELECT 1"))
+    except Exception:  # noqa: BLE001 - any DB failure means unhealthy
+        db_state = "down"
+        response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+    provider = os.getenv("AI_PROVIDER", "").strip() or "heuristic"
+    if provider == "gemini" and not os.getenv("GEMINI_API_KEY"):
+        provider = "heuristic (gemini key missing)"
+    return {"status": "ok" if db_state == "ok" else "degraded", "database": db_state,
+            "ai_provider": provider, "version": VERSION}
 
 
-def require_roles(*roles: models.UserRole):
-    def checker(current_user: models.User = Depends(get_current_user)):
-        if current_user.role not in roles:
-            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Insufficient permissions")
-        return current_user
-    return checker
+# --- Auth ---
 
-
-def create_incident_pipeline(report: schemas.ReportInput, db: Session):
-    db_reporter = db.query(models.Reporter).filter(models.Reporter.phone_number == report.phone_number).first()
-    if not db_reporter:
-        db_reporter = models.Reporter(phone_number=report.phone_number)
-        db.add(db_reporter)
-        db.commit()
-        db.refresh(db_reporter)
-
-    ai_data = extract_incident_data(report.text)
-    severity = int(ai_data.get("severity", 5) or 5)
-    people_affected = int(ai_data.get("people_affected", 1) or 1)
-    severity = max(1, min(10, severity))
-    people_affected = max(1, min(250, people_affected))
-
-    priority = calculate_priority(
-        severity=severity,
-        people_affected=people_affected,
-        vulnerability_weight=db_reporter.reliability_score
-    )
-
-    db_incident = models.Incident(
-        type=ai_data.get("type", "general"),
-        description=ai_data.get("description", report.text),
-        latitude=report.latitude,
-        longitude=report.longitude,
-        severity=severity,
-        people_affected=people_affected,
-        priority_score=priority,
-        reporter_id=db_reporter.id
-    )
-    db.add(db_incident)
-    db.commit()
-    db.refresh(db_incident)
-
-    all_volunteers = db.query(models.Volunteer).filter(models.Volunteer.is_available == True).all()
-    available_and_free = []
-    for v in all_volunteers:
-        active_tasks = db.query(models.Task).filter(
-            models.Task.volunteer_id == v.id,
-            models.Task.completed_at == None
-        ).count()
-        if active_tasks == 0:
-            available_and_free.append(v)
-
-    best_matches = find_best_volunteers(db_incident, available_and_free)
-    if best_matches:
-        top_v = best_matches[0]["volunteer"]
-        db_task = models.Task(incident_id=db_incident.id, volunteer_id=top_v.id)
-        db_incident.status = models.IncidentStatus.ASSIGNED
-        db.add(db_task)
-        db.commit()
-
-    return db_incident, ai_data
-
-
-def _twilio_request_url(request: Request) -> str:
-    """
-    Twilio signature verification requires the exact webhook URL Twilio requested.
-    When running behind a tunnel/proxy (ngrok), FastAPI may see a different host/scheme.
-    Allow pinning the public URL via env to keep verification reliable.
-    """
-    override = os.getenv("TWILIO_WEBHOOK_URL", "").strip()
-    if override:
-        return override
-    return str(request.url)
-
-def _url_variants(url: str) -> list[str]:
-    variants = []
-    normalized = (url or "").strip()
-    if not normalized:
-        return variants
-    variants.append(normalized)
-    if normalized.endswith("/"):
-        variants.append(normalized[:-1])
-    else:
-        variants.append(normalized + "/")
-    try:
-        parsed = urlsplit(normalized)
-        if parsed.query:
-            no_query = urlunsplit((parsed.scheme, parsed.netloc, parsed.path, "", ""))
-            variants.append(no_query)
-            variants.append(no_query[:-1] if no_query.endswith("/") else no_query + "/")
-    except Exception:
-        pass
-    seen = set()
-    deduped = []
-    for item in variants:
-        if item and item not in seen:
-            seen.add(item)
-            deduped.append(item)
-    return deduped
-
-
-def verify_twilio_signature(request_url: str, form_data: dict, signature: str | None) -> bool:
-    auth_token = os.getenv("TWILIO_AUTH_TOKEN", "").strip()
-    if not auth_token:
-        return False
-    if not signature:
-        return False
-
-    data = request_url
-    for key in sorted(form_data.keys()):
-        value = form_data.get(key, "")
-        data += f"{key}{value}"
-
-    digest = hmac.new(auth_token.encode("utf-8"), data.encode("utf-8"), hashlib.sha1).digest()
-    expected = base64.b64encode(digest).decode("utf-8")
-    return hmac.compare_digest(expected, signature)
-
-
-def normalize_phone(raw: str) -> str:
-    value = (raw or "").strip()
-    if value.startswith("whatsapp:"):
-        value = value.split("whatsapp:", 1)[1]
-    # Keep leading + if provided and strip non-digits from remaining content.
-    if value.startswith("+"):
-        return "+" + "".join(ch for ch in value[1:] if ch.isdigit())
-    return "".join(ch for ch in value if ch.isdigit())
-
-def twiml_message(text: str) -> str:
-    safe = html.escape(text or "", quote=True)
-    return f'<?xml version="1.0" encoding="UTF-8"?><Response><Message>{safe}</Message></Response>'
-
-
-@app.post("/auth/register", response_model=schemas.User)
+@app.post("/auth/register", response_model=schemas.User, dependencies=[Depends(rate_limited("register"))])
 def register_user(
     user_in: schemas.UserCreate,
     db: Session = Depends(get_db),
-    authorization: str | None = Header(default=None),
+    creator: models.User | None = Depends(get_optional_user),
 ):
-    # Access criteria:
-    # - self-registration allowed only for viewer role
-    # - operator/admin creation requires admin token
-    requested_role = user_in.role
-    creator_user = None
-    if authorization and authorization.lower().startswith("bearer "):
-        token = authorization.split(" ", 1)[1].strip()
-        try:
-            payload = decode_access_token(token)
-            creator_id = int(payload.get("sub"))
-            creator_user = db.query(models.User).filter(models.User.id == creator_id, models.User.is_active == True).first()
-        except Exception:
-            creator_user = None
-
-    if requested_role in (models.UserRole.ADMIN, models.UserRole.OPERATOR):
-        if not creator_user or creator_user.role != models.UserRole.ADMIN:
+    creator_is_admin = creator is not None and creator.role == models.UserRole.ADMIN
+    if not creator_is_admin:
+        if not settings.allow_self_registration:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Self-registration is disabled; ask an admin")
+        if user_in.role != models.UserRole.VIEWER:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only admin can create operator/admin users")
 
-    existing = db.query(models.User).filter(models.User.email == user_in.email.lower()).first()
-    if existing:
+    if db.query(models.User).filter(models.User.email == user_in.email).first():
         raise HTTPException(status_code=400, detail="Email already registered")
 
-    db_user = models.User(
-        email=user_in.email.lower(),
-        full_name=user_in.full_name,
-        password_hash=hash_password(user_in.password),
-        role=user_in.role,
-        is_active=True,
+    user = models.User(
+        email=user_in.email, full_name=user_in.full_name,
+        password_hash=hash_password(user_in.password), role=user_in.role, is_active=True,
     )
-    db.add(db_user)
+    db.add(user)
     db.commit()
-    db.refresh(db_user)
-    return db_user
+    db.refresh(user)
+    return user
 
 
-@app.post("/auth/login", response_model=schemas.TokenResponse)
+@app.post("/auth/login", response_model=schemas.TokenResponse, dependencies=[Depends(rate_limited("login"))])
 def login_user(payload: schemas.LoginInput, db: Session = Depends(get_db)):
-    db_user = db.query(models.User).filter(models.User.email == payload.email.lower()).first()
-    if not db_user or not verify_password(payload.password, db_user.password_hash):
+    user = db.query(models.User).filter(models.User.email == payload.email.strip().lower()).first()
+    if not user or not verify_password(payload.password, user.password_hash):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid email or password")
-    if not db_user.is_active:
+    if not user.is_active:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="User is inactive")
-
-    token = create_access_token(subject=str(db_user.id), role=db_user.role.value)
-    return {"access_token": token, "token_type": "bearer", "user": db_user}
+    token = create_access_token(subject=str(user.id), role=user.role.value)
+    return {"access_token": token, "token_type": "bearer", "user": user}
 
 
 @app.get("/auth/me", response_model=schemas.User)
-def get_me(current_user: models.User = Depends(get_current_user)):
+def get_me(current_user: models.User = Depends(ANY_ROLE)):
     return current_user
 
-# --- Reporting Module ---
 
-@app.post("/report", response_model=schemas.Incident)
-def report_incident(
-    report: schemas.ReportInput,
-    db: Session = Depends(get_db),
-    _: models.User = Depends(require_roles(models.UserRole.ADMIN, models.UserRole.OPERATOR)),
-):
-    db_incident, _ = create_incident_pipeline(report, db)
-    return db_incident
+# --- Intake ---
 
-
-@app.post("/chatbot/report", response_model=schemas.ChatbotReportResponse)
-def chatbot_report(
-    report: schemas.ChatbotReportInput,
-    db: Session = Depends(get_db),
-    x_chatbot_secret: str | None = Header(default=None),
-):
-    configured_secret = os.getenv("CHATBOT_WEBHOOK_SECRET", "").strip()
-    if configured_secret and x_chatbot_secret != configured_secret:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid chatbot secret")
-
-    db_incident, ai_data = create_incident_pipeline(report, db)
+def _report_response(incident: models.Incident, ai: dict, assigned: int | None) -> dict:
     return {
-        "incident_id": db_incident.id,
-        "status": db_incident.status,
-        "type": db_incident.type,
-        "severity": db_incident.severity,
-        "people_affected": db_incident.people_affected,
-        "priority_score": db_incident.priority_score,
-        "ai_source": ai_data.get("source", "heuristic"),
+        "incident_id": incident.id,
+        "status": incident.status,
+        "type": incident.type,
+        "severity": incident.severity,
+        "people_affected": incident.people_affected,
+        "people_known": incident.people_known,
+        "priority_score": incident.priority_score,
+        "ai_source": ai.get("source", "heuristic"),
+        "assigned_volunteer_id": assigned,
     }
 
 
-@app.post("/whatsapp/webhook")
+@app.post("/report", response_model=schemas.ReportResponse)
+async def report_incident(
+    report: schemas.ReportInput,
+    db: Session = Depends(get_db),
+    user: models.User = Depends(OPERATORS),
+):
+    incident, ai, assigned = await run_in_threadpool(
+        create_incident, db, report.text, report.latitude, report.longitude, report.phone_number, "web", user
+    )
+    return _report_response(incident, ai, assigned)
+
+
+@app.post("/chatbot/report", response_model=schemas.ReportResponse, dependencies=[Depends(rate_limited("chatbot"))])
+async def chatbot_report(
+    report: schemas.ReportInput,
+    db: Session = Depends(get_db),
+    x_chatbot_secret: str | None = Header(default=None),
+):
+    """Server-to-server intake (e.g. a chatbot platform). Disabled unless CHATBOT_WEBHOOK_SECRET is set.
+    The secret must never be shipped to a browser."""
+    if not settings.chatbot_secret:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Chatbot intake is not configured")
+    if not x_chatbot_secret or not hmac.compare_digest(x_chatbot_secret, settings.chatbot_secret):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid chatbot secret")
+    incident, ai, assigned = await run_in_threadpool(
+        create_incident, db, report.text, report.latitude, report.longitude, report.phone_number, "chatbot", None
+    )
+    return _report_response(incident, ai, assigned)
+
+
+def _twiml(text_value: str) -> Response:
+    return Response(content=twilio_utils.twiml_message(text_value), media_type="text/xml")
+
+
+@app.post("/whatsapp/webhook", dependencies=[Depends(rate_limited("whatsapp"))])
 async def whatsapp_webhook(
     request: Request,
-    X_Twilio_Signature: str | None = Header(default=None, alias="X-Twilio-Signature"),
+    x_twilio_signature: str | None = Header(default=None, alias="X-Twilio-Signature"),
     db: Session = Depends(get_db),
 ):
     form = await request.form()
     form_payload = {k: str(v) for k, v in form.items()}
 
-    body = form_payload.get("Body", "") or "incident report"
-    # Twilio may send both From=whatsapp:+1415... and WaId=1415...
-    from_number = normalize_phone(form_payload.get("From", "") or form_payload.get("WaId", "+00000000000"))
-    # Twilio WhatsApp usually doesn't include geo fields; keep optional support.
-    try:
-        latitude = float(form_payload.get("Latitude", 19.0760))
-    except ValueError:
-        latitude = 19.0760
-    try:
-        longitude = float(form_payload.get("Longitude", 72.8777))
-    except ValueError:
-        longitude = 72.8777
-
-    enforce_sig = os.getenv("TWILIO_ENFORCE_SIGNATURE", "true").lower() == "true"
-    allow_unverified = os.getenv("TWILIO_ALLOW_UNVERIFIED_ON_FAILURE", "true").lower() == "true"
-    if enforce_sig:
-        candidate_urls = _url_variants(_twilio_request_url(request)) + _url_variants(str(request.url))
-        is_valid = any(verify_twilio_signature(candidate, form_payload, X_Twilio_Signature) for candidate in candidate_urls)
-        if not is_valid:
-            if not allow_unverified:
+    if settings.twilio_enforce_signature:
+        urls = twilio_utils.url_variants(settings.twilio_webhook_url) + twilio_utils.url_variants(str(request.url))
+        if not twilio_utils.verify_signature(settings.twilio_auth_token, urls, form_payload, x_twilio_signature):
+            if not settings.twilio_allow_unverified:
+                log.warning("rejected whatsapp webhook: bad signature")
                 raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid Twilio signature")
-            # Soft-fallback for local tunnels where host/scheme rewriting may break signature checks.
-            print("Warning: Twilio signature mismatch, accepting webhook due to TWILIO_ALLOW_UNVERIFIED_ON_FAILURE=true")
+            log.warning("accepting unverified whatsapp webhook (TWILIO_ALLOW_UNVERIFIED_ON_FAILURE=true, dev only)")
 
+    body = (form_payload.get("Body") or "").strip()
+    if len(body) < 5:
+        return _twiml("Please describe the need in a few words, e.g. 'food needed for 20 people near ward 5'.")
+
+    phone = twilio_utils.normalize_phone(form_payload.get("From") or form_payload.get("WaId") or "") or None
+    lat = lon = None
     try:
-        report = schemas.ChatbotReportInput(
-            text=body,
-            latitude=latitude,
-            longitude=longitude,
-            phone_number=from_number,
-            channel="whatsapp",
-        )
-    except Exception:
-        # Return TwiML reply even on validation failure so sender gets a useful response.
-        failure = twiml_message(
-            "Unable to process incident payload. Please include a valid contact number and clear incident description."
-        )
-        return Response(content=failure, media_type="text/xml")
-    db_incident, ai_data = create_incident_pipeline(report, db)
-    message = (
-        f"Incident logged successfully. ID #{db_incident.id}, "
-        f"type {db_incident.type}, severity {db_incident.severity}, "
-        f"AI source {ai_data.get('source', 'heuristic')}."
+        if "Latitude" in form_payload and "Longitude" in form_payload:
+            lat, lon = float(form_payload["Latitude"]), float(form_payload["Longitude"])
+            if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+                lat = lon = None
+    except ValueError:
+        lat = lon = None
+
+    incident, ai, assigned = await run_in_threadpool(
+        create_incident, db, body[:2000], lat, lon, phone, "whatsapp", None
     )
-    twiml = twiml_message(message)
-    return Response(content=twiml, media_type="text/xml")
-
-# --- Geo Visualization & Dashboard ---
-
-@app.get("/incidents", response_model=List[schemas.Incident])
-def get_incidents(
-    db: Session = Depends(get_db),
-    _: models.User = Depends(require_roles(models.UserRole.ADMIN, models.UserRole.OPERATOR, models.UserRole.VIEWER)),
-):
-    incidents = db.query(models.Incident).all()
-    updated = False
-    for inc in incidents:
-        # Heal legacy/outlier rows so response validation never breaks dashboard fetch.
-        score = float(inc.priority_score or 0)
-        bounded = min(100.0, max(1.0, score))
-        if bounded != score:
-            inc.priority_score = round(bounded, 2)
-            updated = True
-
-        sev = int(inc.severity or 1)
-        bounded_sev = min(10, max(1, sev))
-        if bounded_sev != sev:
-            inc.severity = bounded_sev
-            updated = True
-
-        ppl = int(inc.people_affected or 1)
-        bounded_ppl = min(5000, max(1, ppl))
-        if bounded_ppl != ppl:
-            inc.people_affected = bounded_ppl
-            updated = True
-
-        if not inc.type or len(str(inc.type).strip()) < 2:
-            inc.type = "general"
-            updated = True
-        if not inc.description or len(str(inc.description).strip()) < 5:
-            inc.description = "Incident auto-normalized from legacy record."
-            updated = True
-    if updated:
-        db.commit()
-    return incidents
-
-@app.get("/volunteers", response_model=List[schemas.Volunteer])
-def get_volunteers(
-    db: Session = Depends(get_db),
-    _: models.User = Depends(require_roles(models.UserRole.ADMIN, models.UserRole.OPERATOR, models.UserRole.VIEWER)),
-):
-    return db.query(models.Volunteer).all()
-
-@app.get("/tasks", response_model=List[schemas.Task])
-def get_tasks(
-    db: Session = Depends(get_db),
-    _: models.User = Depends(require_roles(models.UserRole.ADMIN, models.UserRole.OPERATOR, models.UserRole.VIEWER)),
-):
-    return db.query(models.Task).all()
+    reply = f"Request #{incident.id} logged: {incident.type}, urgency {incident.severity}/10."
+    if assigned:
+        reply += " A volunteer has been assigned."
+    elif incident.location_approx:
+        reply += " Share your location so we can send the nearest volunteer."
+    else:
+        reply += " A coordinator will assign a volunteer."
+    return _twiml(reply)
 
 
-@app.get("/risk-zones", response_model=List[schemas.RiskZone])
-def get_risk_zones(
-    db: Session = Depends(get_db),
-    _: models.User = Depends(require_roles(models.UserRole.ADMIN, models.UserRole.OPERATOR, models.UserRole.VIEWER)),
-):
-    incidents = db.query(models.Incident).all()
-    if not incidents:
-        return []
+# --- Read APIs ---
 
-    # Simple grid clustering to estimate hotspots from historical + active incidents.
-    bucket_size = 0.05  # ~5-6 km
-    buckets = {}
-    for inc in incidents:
-        lat_key = math.floor((inc.latitude or 0) / bucket_size) * bucket_size
-        lon_key = math.floor((inc.longitude or 0) / bucket_size) * bucket_size
-        key = (round(lat_key, 3), round(lon_key, 3))
-        if key not in buckets:
-            buckets[key] = {"count": 0, "severity_sum": 0.0}
-        buckets[key]["count"] += 1
-        buckets[key]["severity_sum"] += float(inc.severity or 0)
+@app.get("/incidents", response_model=List[schemas.Incident], dependencies=[Depends(ANY_ROLE)])
+def get_incidents(db: Session = Depends(get_db), limit: int = 500):
+    limit = max(1, min(limit, 2000))
+    return db.query(models.Incident).order_by(models.Incident.created_at.desc()).limit(limit).all()
 
-    zones = []
-    for (lat, lon), data in buckets.items():
-        count = data["count"]
-        severity_index = data["severity_sum"] / max(1, count)
-        # risk score balances frequency and severity.
-        risk_score = round(count * 1.5 + severity_index * 2.0, 2)
-        zones.append(
-            {
-                "latitude": round(lat + bucket_size / 2, 4),
-                "longitude": round(lon + bucket_size / 2, 4),
-                "risk_score": risk_score,
-                "incident_count": count,
-                "severity_index": round(severity_index, 2),
-            }
-        )
 
-    zones.sort(key=lambda z: z["risk_score"], reverse=True)
-    return zones[:12]
+@app.get("/volunteers", response_model=List[schemas.Volunteer], dependencies=[Depends(OPERATORS)])
+def get_volunteers(db: Session = Depends(get_db)):
+    # Volunteer locations are personal data: coordinators and admins only.
+    return db.query(models.Volunteer).order_by(models.Volunteer.name).all()
 
-@app.post("/tasks", response_model=schemas.Task)
-def create_task(
-    task: schemas.TaskCreate,
-    db: Session = Depends(get_db),
-    _: models.User = Depends(require_roles(models.UserRole.ADMIN, models.UserRole.OPERATOR)),
-):
-    db_incident = db.query(models.Incident).filter(models.Incident.id == task.incident_id).first()
-    if not db_incident:
+
+@app.get("/tasks", response_model=List[schemas.Task], dependencies=[Depends(OPERATORS)])
+def get_tasks(db: Session = Depends(get_db)):
+    return db.query(models.Task).order_by(models.Task.assigned_at.desc()).all()
+
+
+@app.get("/stats", dependencies=[Depends(ANY_ROLE)])
+def get_stats(db: Session = Depends(get_db)):
+    """Aggregate numbers computed from stored records only."""
+    total = db.query(func.count(models.Incident.id)).scalar() or 0
+    by_status = dict(db.query(models.Incident.status, func.count()).group_by(models.Incident.status).all())
+    by_channel = dict(db.query(models.Incident.channel, func.count()).group_by(models.Incident.channel).all())
+    resolved = by_status.get(models.IncidentStatus.RESOLVED, 0)
+
+    durations = []
+    for assigned_at, completed_at in db.query(models.Task.assigned_at, models.Task.completed_at).filter(
+        models.Task.completed_at.isnot(None)
+    ):
+        if assigned_at and completed_at and completed_at >= assigned_at:
+            durations.append((completed_at - assigned_at).total_seconds() / 3600)
+    durations.sort()
+    median = durations[len(durations) // 2] if durations else None
+
+    people_reached = db.query(func.coalesce(func.sum(models.Incident.people_affected), 0)).filter(
+        models.Incident.status == models.IncidentStatus.RESOLVED, models.Incident.people_known.is_(True)
+    ).scalar()
+
+    return {
+        "total_incidents": total,
+        "by_status": {k.value if hasattr(k, "value") else str(k): v for k, v in by_status.items()},
+        "by_channel": {str(k or "web"): v for k, v in by_channel.items()},
+        "resolution_rate_pct": round(100 * resolved / total, 1) if total else 0.0,
+        "completed_tasks": len(durations),
+        "median_resolution_hours": round(median, 2) if median is not None else None,
+        "people_reached_reported": int(people_reached or 0),
+    }
+
+
+@app.get("/risk-zones", response_model=List[schemas.RiskZone], dependencies=[Depends(ANY_ROLE)])
+def get_risk_zones(db: Session = Depends(get_db)):
+    """Hotspots: incidents bucketed on a 0.05 degree grid (about 5 km). Descriptive, not a forecast.
+    Reports without real coordinates are excluded."""
+    bucket = 0.05
+    zones: dict[tuple, dict] = {}
+    for inc in db.query(models.Incident).filter(models.Incident.location_approx.isnot(True)).all():
+        key = (math.floor(inc.latitude / bucket) * bucket, math.floor(inc.longitude / bucket) * bucket)
+        z = zones.setdefault(key, {"count": 0, "open": 0, "sev": 0.0})
+        z["count"] += 1
+        z["sev"] += float(inc.severity or 0)
+        if inc.status not in models.CLOSED_STATUSES:
+            z["open"] += 1
+    out = []
+    for (lat, lon), z in zones.items():
+        severity_index = z["sev"] / z["count"]
+        out.append({
+            "latitude": round(lat + bucket / 2, 4),
+            "longitude": round(lon + bucket / 2, 4),
+            "risk_score": round(z["open"] * 2.0 + z["count"] * 0.5 + severity_index * 2.0, 2),
+            "incident_count": z["count"],
+            "open_count": z["open"],
+            "severity_index": round(severity_index, 2),
+        })
+    out.sort(key=lambda z: z["risk_score"], reverse=True)
+    return out[:12]
+
+
+# --- Task lifecycle ---
+
+def _close_open_tasks(db: Session, incident_id: int) -> None:
+    for task in db.query(models.Task).filter(
+        models.Task.incident_id == incident_id, models.Task.completed_at.is_(None)
+    ):
+        task.completed_at = models.utcnow()
+
+
+@app.post("/tasks", response_model=schemas.Task, dependencies=[Depends(OPERATORS)])
+def create_task(task: schemas.TaskCreate, db: Session = Depends(get_db)):
+    incident = db.get(models.Incident, task.incident_id)
+    if not incident:
         raise HTTPException(status_code=404, detail="Incident not found")
-
-    db_volunteer = db.query(models.Volunteer).filter(models.Volunteer.id == task.volunteer_id).first()
-    if not db_volunteer:
+    if incident.status in models.CLOSED_STATUSES:
+        raise HTTPException(status_code=409, detail="Incident is already closed")
+    volunteer = db.get(models.Volunteer, task.volunteer_id)
+    if not volunteer:
         raise HTTPException(status_code=404, detail="Volunteer not found")
+    if not volunteer.is_available:
+        raise HTTPException(status_code=409, detail="Volunteer is marked unavailable")
 
-    existing_active = db.query(models.Task).filter(
-        models.Task.incident_id == task.incident_id,
-        models.Task.completed_at == None
-    ).first()
-    if existing_active:
-        raise HTTPException(status_code=400, detail="Incident already has an active task")
-
-    db_task = models.Task(incident_id=task.incident_id, volunteer_id=task.volunteer_id)
-    db_incident.status = models.IncidentStatus.ASSIGNED
+    db_task = models.Task(incident_id=incident.id, volunteer_id=volunteer.id)
+    incident.status = models.IncidentStatus.ASSIGNED
     db.add(db_task)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Incident or volunteer already has an open task")
     db.refresh(db_task)
     return db_task
 
-@app.post("/tasks/{task_id}/proof", response_model=schemas.Task)
-def submit_task_proof(
-    task_id: int,
-    payload: schemas.TaskProofInput,
-    db: Session = Depends(get_db),
-    _: models.User = Depends(require_roles(models.UserRole.ADMIN, models.UserRole.OPERATOR)),
-):
-    db_task = db.query(models.Task).filter(models.Task.id == task_id).first()
+
+@app.post("/tasks/{task_id}/proof", response_model=schemas.Task, dependencies=[Depends(OPERATORS)])
+def submit_task_proof(task_id: int, payload: schemas.TaskProofInput, db: Session = Depends(get_db)):
+    db_task = db.get(models.Task, task_id)
     if not db_task:
         raise HTTPException(status_code=404, detail="Task not found")
-
-    db_incident = db.query(models.Incident).filter(models.Incident.id == db_task.incident_id).first()
-    if not db_incident:
+    if db_task.completed_at is not None:
+        raise HTTPException(status_code=409, detail="Task is already completed")
+    incident = db.get(models.Incident, db_task.incident_id)
+    if not incident:
         raise HTTPException(status_code=404, detail="Incident not found")
 
-    db_task.completed_at = datetime.datetime.utcnow()
-    # Keep compact proof summary in existing field for backward compatibility.
-    db_task.completion_proof_url = (
-        f"photo={payload.photo_url};"
-        f"lat={round(payload.latitude, 5)};lon={round(payload.longitude, 5)};"
-        f"notes={payload.completion_notes[:180]}"
-    )
-    db_incident.status = models.IncidentStatus.RESOLVED
+    location = ""
+    if payload.latitude is not None and payload.longitude is not None:
+        location = f";lat={round(payload.latitude, 5)};lon={round(payload.longitude, 5)}"
+    db_task.completed_at = models.utcnow()
+    db_task.completion_proof_url = f"photo={payload.photo_url}{location};notes={payload.completion_notes[:180]}"
+    incident.status = models.IncidentStatus.RESOLVED
 
-    reporter = db.query(models.Reporter).filter(models.Reporter.id == db_incident.reporter_id).first()
+    # A volunteer who closes a task with proof gains a little reliability; capped at 1.0.
+    volunteer = db.get(models.Volunteer, db_task.volunteer_id)
+    if volunteer:
+        volunteer.reliability_score = round(min(1.0, float(volunteer.reliability_score or 0.8) + 0.01), 3)
+    reporter = db.get(models.Reporter, incident.reporter_id)
     if reporter:
-        reporter.reliability_score = min(1.0, float(reporter.reliability_score or 0.8) + 0.02)
+        reporter.reliability_score = round(min(1.0, float(reporter.reliability_score or 0.8) + 0.02), 3)
 
     db.commit()
     db.refresh(db_task)
     return db_task
 
-@app.patch("/incidents/{incident_id}/status", response_model=schemas.Incident)
-def update_incident_status(
-    incident_id: int,
-    payload: schemas.IncidentStatusUpdate,
-    db: Session = Depends(get_db),
-    _: models.User = Depends(require_roles(models.UserRole.ADMIN, models.UserRole.OPERATOR)),
-):
-    db_incident = db.query(models.Incident).filter(models.Incident.id == incident_id).first()
-    if not db_incident:
+
+@app.patch("/incidents/{incident_id}/status", response_model=schemas.Incident, dependencies=[Depends(OPERATORS)])
+def update_incident_status(incident_id: int, payload: schemas.IncidentStatusUpdate, db: Session = Depends(get_db)):
+    incident = db.get(models.Incident, incident_id)
+    if not incident:
         raise HTTPException(status_code=404, detail="Incident not found")
-
-    db_incident.status = payload.status
-
-    if payload.status == models.IncidentStatus.RESOLVED:
-        active_tasks = db.query(models.Task).filter(
-            models.Task.incident_id == incident_id,
-            models.Task.completed_at == None
-        ).all()
-        for task in active_tasks:
-            task.completed_at = datetime.datetime.utcnow()
-
+    incident.status = payload.status
+    if payload.status in models.CLOSED_STATUSES:
+        _close_open_tasks(db, incident_id)
     db.commit()
-    db.refresh(db_incident)
-    return db_incident
+    db.refresh(incident)
+    return incident
 
-# --- Seed Data (Common for demos) ---
 
-@app.post("/seed")
-def seed_data(
-    db: Session = Depends(get_db),
-    _: models.User = Depends(require_roles(models.UserRole.ADMIN)),
-):
-    # Add some mock volunteers
-    volunteers = [
-        models.Volunteer(name="Aarav Sharma", skills="medical, triage", latitude=19.0760, longitude=72.8777, reliability_score=0.92),
-        models.Volunteer(name="Priya Nair", skills="water, logistics", latitude=19.0800, longitude=72.8800, reliability_score=0.89),
-        models.Volunteer(name="Rohan Patel", skills="shelter, construction", latitude=19.0700, longitude=72.8700, reliability_score=0.91),
-        models.Volunteer(name="Ananya Iyer", skills="food, distribution", latitude=19.0715, longitude=72.8795, reliability_score=0.95),
-        models.Volunteer(name="Vikram Singh", skills="rescue, transport", latitude=19.0820, longitude=72.8710, reliability_score=0.9),
-    ]
-    db.add_all(volunteers)
+@app.patch("/volunteers/{volunteer_id}/availability", response_model=schemas.Volunteer, dependencies=[Depends(OPERATORS)])
+def set_volunteer_availability(volunteer_id: int, available: bool, db: Session = Depends(get_db)):
+    volunteer = db.get(models.Volunteer, volunteer_id)
+    if not volunteer:
+        raise HTTPException(status_code=404, detail="Volunteer not found")
+    volunteer.is_available = available
     db.commit()
-    return {"message": "Seed data added"}
+    db.refresh(volunteer)
+    return volunteer
 
 
-@app.on_event("startup")
-def ensure_bootstrap_admin():
-    admin_email = os.getenv("BOOTSTRAP_ADMIN_EMAIL", "admin@smartresource.local").lower()
-    admin_password = os.getenv("BOOTSTRAP_ADMIN_PASSWORD", "Admin@12345")
-    admin_name = os.getenv("BOOTSTRAP_ADMIN_NAME", "Platform Admin")
-
-    db = database.SessionLocal()
-    try:
-        existing = db.query(models.User).filter(models.User.email == admin_email).first()
-        if not existing:
-            db_user = models.User(
-                email=admin_email,
-                full_name=admin_name,
-                password_hash=hash_password(admin_password),
-                role=models.UserRole.ADMIN,
-                is_active=True,
-            )
-            db.add(db_user)
-            db.commit()
-        volunteer_count = db.query(models.Volunteer).count()
-        if volunteer_count == 0:
-            starter_volunteers = [
-                models.Volunteer(name="Aarav Sharma", skills="medical, triage", latitude=19.0760, longitude=72.8777, reliability_score=0.92),
-                models.Volunteer(name="Priya Nair", skills="water, logistics", latitude=19.0800, longitude=72.8800, reliability_score=0.89),
-                models.Volunteer(name="Rohan Patel", skills="shelter, construction", latitude=19.0700, longitude=72.8700, reliability_score=0.91),
-                models.Volunteer(name="Ananya Iyer", skills="food, distribution", latitude=19.0715, longitude=72.8795, reliability_score=0.95),
-                models.Volunteer(name="Vikram Singh", skills="rescue, transport", latitude=19.0820, longitude=72.8710, reliability_score=0.9),
-                models.Volunteer(name="Neha Kulkarni", skills="medical, shelter", latitude=19.0660, longitude=72.8610, reliability_score=0.93),
-                models.Volunteer(name="Kabir Mehta", skills="water, rescue", latitude=19.0910, longitude=72.8890, reliability_score=0.88),
-            ]
-            db.add_all(starter_volunteers)
-            db.commit()
-        else:
-            # Upgrade legacy demo names to production-like Indian names.
-            rename_map = {
-                "John Doe": "Aarav Sharma",
-                "Jane Smith": "Priya Nair",
-                "Alice Help": "Rohan Patel",
-            }
-            for old_name, new_name in rename_map.items():
-                record = db.query(models.Volunteer).filter(models.Volunteer.name == old_name).first()
-                if record:
-                    record.name = new_name
-            # Ensure richer roster for demo experience.
-            desired = [
-                ("Ananya Iyer", "food, distribution", 19.0715, 72.8795, 0.95),
-                ("Vikram Singh", "rescue, transport", 19.0820, 72.8710, 0.9),
-                ("Neha Kulkarni", "medical, shelter", 19.0660, 72.8610, 0.93),
-                ("Kabir Mehta", "water, rescue", 19.0910, 72.8890, 0.88),
-            ]
-            for name, skills, lat, lon, rel in desired:
-                exists = db.query(models.Volunteer).filter(models.Volunteer.name == name).first()
-                if not exists:
-                    db.add(models.Volunteer(name=name, skills=skills, latitude=lat, longitude=lon, reliability_score=rel))
-            db.commit()
-    finally:
-        db.close()
+@app.post("/seed", dependencies=[Depends(ADMINS)])
+def seed_data(db: Session = Depends(get_db)):
+    added = seed_demo_volunteers(db)
+    return {"message": f"Added {added} demo volunteers", "added": added}
