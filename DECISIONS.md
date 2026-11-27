@@ -54,3 +54,18 @@ Consequence: weights are a judgement call, not learned. Revisit when real outcom
 ## 2026-11-27: Rename "Predictive Intelligence" to "Hotspot Analysis"
 Context: the feature counts past incidents on a 0.05 degree grid. It predicts nothing.
 Decision: rename in UI and docs; describe the formula on the page.
+
+## 2026-11-27: Close the loop with volunteers over WhatsApp
+Context: the app picked a volunteer but never told them. Nobody could accept, decline or report completion, so "assigned" meant nothing until a coordinator phoned someone.
+Options: A) a volunteer web app with logins, B) SMS, C) WhatsApp replies on the same Twilio number used for intake.
+Decision: C. Volunteers already use WhatsApp, and C needs no install or password. Inbound messages from a registered volunteer's number go to `dispatch.handle_volunteer_reply`. Only the first word counts (YES/NO/DONE in English, Hindi and Marathi), so a normal sentence is never misread as a command. A task is now `offered`, `accepted`, `done`, `declined`, `expired` or `cancelled`. Declined and expired offers pass to the next best volunteer, and no one is asked twice for the same incident.
+Consequence:
+- Volunteer numbers must be stored in plaintext, because we have to send to them. They are never returned by the API. A keyed hash (`phone_hash`) identifies inbound replies.
+- Sending is off by default (`NOTIFY_MODE=log`), so nothing costs money until someone opts in.
+- Free-form WhatsApp only reaches people who messaged in the last 24 h. Production needs an approved template.
+
+## 2026-11-27: Expire unanswered offers with an in-process sweep
+Context: without a timeout, one silent volunteer blocks a request forever.
+Options: A) Celery or another task queue, B) an asyncio loop in the API process, C) an external cron calling an endpoint.
+Decision: B, plus C as a fallback (`POST /tasks/expire-offers`). B needs no new infrastructure. The fallback covers hosts that sleep idle processes. Expiry lowers reliability by 0.01, and declining after accepting lowers it by 0.02.
+Consequence: with several API workers, each one runs the sweep. That is harmless, because closing a task is idempotent and the unique index stops double offers, but it is wasted work. Move to a single scheduler before scaling out.

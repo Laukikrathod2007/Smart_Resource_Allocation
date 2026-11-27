@@ -40,6 +40,23 @@ class Volunteer(ORMModel):
     longitude: float
     is_available: bool
     reliability_score: float
+    has_whatsapp: bool = False  # the number itself is never returned
+
+
+class VolunteerContact(BaseModel):
+    whatsapp: Optional[str] = None
+
+    @field_validator("whatsapp")
+    @classmethod
+    def valid_whatsapp(cls, v: Optional[str]) -> Optional[str]:
+        if v is None or v.strip() == "":
+            return None
+        cleaned = re.sub(r"[\s\-()]", "", v)
+        if cleaned.startswith("whatsapp:"):
+            cleaned = cleaned[len("whatsapp:"):]
+        if not re.fullmatch(r"\+\d{8,15}", cleaned):
+            raise ValueError("use international format, e.g. +919812345678")
+        return cleaned
 
 
 class Task(ORMModel):
@@ -49,6 +66,8 @@ class Task(ORMModel):
     assigned_at: datetime
     completed_at: Optional[datetime] = None
     completion_proof_url: Optional[str] = None
+    state: Optional[str] = None
+    accepted_at: Optional[datetime] = None
 
 
 class TaskCreate(BaseModel):

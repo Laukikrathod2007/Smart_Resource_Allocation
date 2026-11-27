@@ -53,6 +53,16 @@ class Settings:
         self.twilio_allow_unverified = _bool("TWILIO_ALLOW_UNVERIFIED_ON_FAILURE", False)
         self.twilio_webhook_url = os.getenv("TWILIO_WEBHOOK_URL", "").strip()
 
+        # Outbound WhatsApp to volunteers. "log" (default) records messages without sending them,
+        # so nothing costs money until you opt in. "twilio" sends through the Twilio REST API.
+        self.notify_mode = os.getenv("NOTIFY_MODE", "log").strip().lower()
+        self.twilio_account_sid = os.getenv("TWILIO_ACCOUNT_SID", "").strip()
+        self.twilio_whatsapp_from = os.getenv("TWILIO_WHATSAPP_FROM", "").strip()  # e.g. whatsapp:+14155238886
+        # A volunteer who doesn't answer an offer within this many minutes is skipped and the next one is asked.
+        self.offer_timeout_minutes = _int("OFFER_TIMEOUT_MINUTES", 15)
+        # How often the background sweep looks for unanswered offers. 0 disables it.
+        self.offer_sweep_seconds = _int("OFFER_SWEEP_SECONDS", 60)
+
         # Requests per minute per client IP on public / auth endpoints.
         self.rate_limit_per_minute = _int("RATE_LIMIT_PER_MINUTE", 20)
 

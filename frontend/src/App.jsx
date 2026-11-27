@@ -75,6 +75,7 @@ function App() {
   const [tasks, setTasks] = useState([]);
   const [riskZones, setRiskZones] = useState([]);
   const [serverStats, setServerStats] = useState(null);
+  const [dispatchStats, setDispatchStats] = useState(null);
 
   const [fieldReport, setFieldReport] = useState('');
   const [reportTitle, setReportTitle] = useState('');
@@ -149,19 +150,21 @@ function App() {
     try {
       const role = localStorage.getItem('auth_role') || currentRole;
       const operator = role === 'admin' || role === 'operator';
-      const [incRes, riskRes, statsRes, volRes, taskRes] = await Promise.all([
+      const [incRes, riskRes, statsRes, volRes, taskRes, dispRes] = await Promise.all([
         api.get('/incidents'),
         api.get('/risk-zones'),
         api.get('/stats'),
-        // Volunteer locations and tasks are coordinator-only on the server.
+        // Volunteer locations, tasks and dispatch numbers are coordinator-only on the server.
         operator ? api.get('/volunteers') : Promise.resolve({ data: [] }),
         operator ? api.get('/tasks') : Promise.resolve({ data: [] }),
+        operator ? api.get('/dispatch/stats') : Promise.resolve({ data: null }),
       ]);
       setIncidents(incRes.data || []);
       setVolunteers(volRes.data || []);
       setTasks(taskRes.data || []);
       setRiskZones(riskRes.data || []);
       setServerStats(statsRes.data || null);
+      setDispatchStats(dispRes.data || null);
     } catch (err) {
       if (err?.response?.status === 401) {
         setAuthToken('');
@@ -395,6 +398,20 @@ function App() {
     }
   };
 
+  // Returns an error message for the editor, or null on success.
+  const saveVolunteerWhatsApp = async (volunteerId, number) => {
+    try {
+      await api.put(`/volunteers/${volunteerId}/whatsapp`, { whatsapp: number || null });
+      await fetchData();
+      notify(number ? 'WhatsApp number saved' : 'WhatsApp number removed');
+      return null;
+    } catch (error) {
+      const detail = error?.response?.data?.detail;
+      if (Array.isArray(detail)) return detail[0]?.msg?.replace(/^Value error, /, '') || 'Invalid number';
+      return typeof detail === 'string' ? detail : 'Unable to save number';
+    }
+  };
+
   const openProofDialog = (taskId) => {
     if (!canOperate) {
       notify('Only coordinators and admins can submit proof.', 'error');
@@ -581,7 +598,7 @@ function App() {
                   <h1 className="text-4xl font-bold text-slate-100 tracking-tight">{t('volunteers')}</h1>
                   <p className="text-slate-300 font-medium mt-1">{volunteers.length} active volunteers on the network</p>
                 </div>
-                <VolunteerList volunteers={volunteers} tasks={tasks} />
+                <VolunteerList volunteers={volunteers} tasks={tasks} dispatchStats={dispatchStats} onSaveWhatsApp={saveVolunteerWhatsApp} />
              </div>
           )}
           {visibleTab === 'assignments' && canOperate && (

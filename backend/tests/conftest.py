@@ -24,6 +24,9 @@ os.environ.update({
     "AI_API_KEY": "",
     "RATE_LIMIT_PER_MINUTE": "1000",
     "CORS_ORIGINS": "http://localhost:5173",
+    "NOTIFY_MODE": "log",          # never send real WhatsApp messages from tests
+    "OFFER_SWEEP_SECONDS": "0",    # tests call the sweep directly
+    "OFFER_TIMEOUT_MINUTES": "15",
 })
 # load_dotenv() never overrides variables that are already set, so the empty AI keys
 # above stop real keys in backend/.env from leaking into tests.

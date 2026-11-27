@@ -11,37 +11,53 @@ from sqlalchemy.engine import Engine
 log = logging.getLogger("smartresource.schema")
 
 # TRUE/FALSE literals work on both SQLite (3.23+) and PostgreSQL; 0/1 fail on PostgreSQL.
-NEW_INCIDENT_COLUMNS = {
-    "location_approx": "BOOLEAN DEFAULT FALSE",
-    "people_known": "BOOLEAN DEFAULT TRUE",
-    "channel": "VARCHAR DEFAULT 'web'",
-    "ai_source": "VARCHAR",
+NEW_COLUMNS = {
+    "incidents": {
+        "location_approx": "BOOLEAN DEFAULT FALSE",
+        "people_known": "BOOLEAN DEFAULT TRUE",
+        "channel": "VARCHAR DEFAULT 'web'",
+        "ai_source": "VARCHAR",
+    },
+    # Tasks created before the WhatsApp loop were coordinator-managed, so they count as accepted.
+    "tasks": {
+        "state": "VARCHAR DEFAULT 'accepted'",
+        "accepted_at": "TIMESTAMP",
+    },
+    "volunteers": {
+        "whatsapp": "VARCHAR",
+        "phone_hash": "VARCHAR",
+    },
 }
 
-OPEN_TASK_INDEXES = {
-    "uq_task_open_volunteer": "volunteer_id",
-    "uq_task_open_incident": "incident_id",
-}
+# (index name, table, column, partial WHERE clause or None)
+UNIQUE_INDEXES = [
+    ("uq_task_open_volunteer", "tasks", "volunteer_id", "completed_at IS NULL"),
+    ("uq_task_open_incident", "tasks", "incident_id", "completed_at IS NULL"),
+    ("ix_volunteers_phone_hash", "volunteers", "phone_hash", None),
+]
 
 
 def upgrade(engine: Engine) -> list[str]:
     applied = []
     inspector = inspect(engine)
-    if "incidents" not in inspector.get_table_names():
-        return applied
-    existing_cols = {c["name"] for c in inspector.get_columns("incidents")}
-    existing_idx = {i["name"] for i in inspector.get_indexes("tasks")}
+    tables = set(inspector.get_table_names())
     with engine.begin() as conn:
-        for name, ddl in NEW_INCIDENT_COLUMNS.items():
-            if name not in existing_cols:
-                conn.execute(text(f"ALTER TABLE incidents ADD COLUMN {name} {ddl}"))
-                applied.append(f"incidents.{name}")
-        for name, column in OPEN_TASK_INDEXES.items():
-            if name not in existing_idx:
-                conn.execute(text(
-                    f"CREATE UNIQUE INDEX IF NOT EXISTS {name} ON tasks ({column}) WHERE completed_at IS NULL"
-                ))
-                applied.append(f"index {name}")
+        for table, columns in NEW_COLUMNS.items():
+            if table not in tables:
+                continue
+            existing = {c["name"] for c in inspector.get_columns(table)}
+            for name, ddl in columns.items():
+                if name not in existing:
+                    conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {name} {ddl}"))
+                    applied.append(f"{table}.{name}")
+        for name, table, column, where in UNIQUE_INDEXES:
+            if table not in tables:
+                continue
+            if name in {i["name"] for i in inspect(conn).get_indexes(table)}:
+                continue
+            clause = f" WHERE {where}" if where else ""
+            conn.execute(text(f"CREATE UNIQUE INDEX IF NOT EXISTS {name} ON {table} ({column}){clause}"))
+            applied.append(f"index {name}")
     if applied:
         log.info("schema upgrade applied: %s", ", ".join(applied))
     return applied

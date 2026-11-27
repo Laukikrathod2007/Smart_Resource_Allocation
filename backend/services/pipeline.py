@@ -6,9 +6,9 @@ from sqlalchemy.orm import Session
 
 import models
 from config import settings
-from logic.matching import find_best_volunteers
 from logic.scoring import calculate_priority
 from security import pseudonymize_phone
+from services import dispatch
 from services.ai_service import extract_incident_data
 
 log = logging.getLogger("smartresource.pipeline")
@@ -38,30 +38,10 @@ def get_or_create_reporter(db: Session, key: str) -> models.Reporter:
     return reporter
 
 
-def free_volunteers(db: Session) -> list[models.Volunteer]:
-    busy = db.query(models.Task.volunteer_id).filter(models.Task.completed_at.is_(None))
-    return (
-        db.query(models.Volunteer)
-        .filter(models.Volunteer.is_available.is_(True), ~models.Volunteer.id.in_(busy))
-        .all()
-    )
-
-
 def try_auto_assign(db: Session, incident: models.Incident) -> int | None:
-    """Assign the best free volunteer. The unique partial index on open tasks makes this race-safe:
-    if a concurrent request took the volunteer, the insert fails and we try the next candidate."""
-    for match in find_best_volunteers(incident, free_volunteers(db), limit=5):
-        volunteer = match["volunteer"]
-        db.add(models.Task(incident_id=incident.id, volunteer_id=volunteer.id))
-        incident.status = models.IncidentStatus.ASSIGNED
-        try:
-            db.commit()
-            return volunteer.id
-        except IntegrityError:
-            db.rollback()
-            db.refresh(incident)
-            log.info("volunteer %s taken concurrently; trying next", volunteer.id)
-    return None
+    """Offer the incident to the best free volunteer (see services/dispatch.py)."""
+    task = dispatch.assign_next(db, incident)
+    return task.volunteer_id if task else None
 
 
 def create_incident(

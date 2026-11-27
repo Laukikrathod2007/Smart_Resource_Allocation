@@ -34,6 +34,27 @@ Expected: `{"status":"ok","database":"ok","ai_provider":"gemini","version":"1.1.
 Render dashboard, Deploys, pick the previous deploy, "Rollback". Or locally: `git revert <sha>` and push.
 Schema changes are additive only, so older code runs on a newer DB (it ignores the extra columns).
 
+## Volunteer WhatsApp loop
+1. Volunteers page: click **Add WhatsApp** for a volunteer and enter `+91...`. The number is never shown again, and the API returns only `has_whatsapp`.
+2. Messages: with `NOTIFY_MODE=log` (the default), offers are only logged (`notify volunteer=<id> mode=log`). To really send:
+   - Set `NOTIFY_MODE=twilio`, plus `TWILIO_ACCOUNT_SID` and `TWILIO_WHATSAPP_FROM`.
+   - In the sandbox, each volunteer must first send your join code to the sandbox number.
+   - Twilio only delivers free-form text within 24 hours of the volunteer's last message. To message volunteers who haven't written recently, create an approved WhatsApp template.
+3. The flow:
+   - A volunteer with WhatsApp gets an offer and replies YES or NO.
+   - NO, or no reply within `OFFER_TIMEOUT_MINUTES`, sends it to the next best volunteer. Nobody is asked twice for the same request.
+   - When nobody is left, the request goes back to the coordinator queue.
+   - After accepting, the volunteer replies DONE with a photo to close it.
+   - A volunteer without WhatsApp is assigned directly, with the coordinator handling them as before.
+4. Check it: `GET /dispatch/stats` shows offers by state, the acceptance rate and the median minutes to accept. To run the expiry check immediately, call `POST /tasks/expire-offers`.
+5. Reporter location: if a report has no location, the reply asks for one. When the reporter shares a WhatsApp location, it's attached to their latest open request and a volunteer is contacted.
+
+| Symptom | Likely cause |
+|---|---|
+| Logs show `twilio send failed: HTTP 63016` or 4xx | Outside the 24 h window, so a template is needed. Or the volunteer never joined the sandbox |
+| Volunteer replies but nothing happens | Their number on the Volunteers page differs from the number they're messaging from |
+| Offers never expire | `OFFER_SWEEP_SECONDS=0`, or the process sleeps (Render free tier). Call `POST /tasks/expire-offers` from a cron job |
+
 ## Data tasks
 - Back up SQLite: copy `backend/smart_resource.db` while the server is stopped.
 - Remove plaintext phone numbers left by versions before 1.1: `python scripts/pseudonymize_reporters.py smart_resource.db`. It backs up first and asks for confirmation.

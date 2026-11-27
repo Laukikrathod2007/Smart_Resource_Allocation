@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 
 const normalizeStatus = (status) => String(status || '').toLowerCase().replace('_', '-');
+const CLOSED = { done: 'completed', declined: 'declined', expired: 'no reply', cancelled: 'cancelled' };
 
 const AssignmentsPage = ({
   incidents = [],
@@ -41,7 +42,11 @@ const AssignmentsPage = ({
       .map((task) => {
         const incident = incidentById.get(task.incident_id);
         const volunteer = volunteerById.get(task.volunteer_id);
-        const status = task.completed_at ? 'completed' : normalizeStatus(incident?.status || 'assigned');
+        // Closed tasks show how they ended; open WhatsApp offers show that we're waiting on the volunteer.
+
+        const status = task.completed_at
+          ? CLOSED[task.state] || 'completed'
+          : task.state === 'offered' ? 'awaiting reply' : normalizeStatus(incident?.status || 'assigned');
         return {
           id: task.id,
           task,
@@ -79,6 +84,10 @@ const AssignmentsPage = ({
       case 'assigned': return 'bg-blue-50 text-blue-600 border-blue-100';
       case 'in-progress': return 'bg-amber-50 text-amber-600 border-amber-100';
       case 'completed': return 'bg-emerald-50 text-emerald-600 border-emerald-100';
+      case 'awaiting reply': return 'bg-sky-50 text-sky-700 border-sky-100';
+      case 'declined':
+      case 'no reply':
+      case 'cancelled': return 'bg-slate-100 text-slate-500 border-slate-200';
       default: return 'bg-slate-50 text-slate-600 border-slate-100';
     }
   };
@@ -147,7 +156,10 @@ const AssignmentsPage = ({
             <option value="all">All Status</option>
             <option value="assigned">Assigned</option>
             <option value="in-progress">In Progress</option>
+            <option value="awaiting reply">Awaiting reply</option>
             <option value="completed">Completed</option>
+            <option value="declined">Declined</option>
+            <option value="no reply">No reply</option>
           </select>
         </div>
       </div>
@@ -194,7 +206,7 @@ const AssignmentsPage = ({
                 {assignment.status}
               </span>
               <div className="flex items-center gap-2">
-                {assignment.status !== 'completed' && (
+                {!assignment.task.completed_at && (
                   <>
                     <button
                       onClick={() => onStatusChange(assignment.incident?.id, 'in-progress')}

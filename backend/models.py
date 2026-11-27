@@ -63,8 +63,16 @@ class Volunteer(Base):
     longitude = Column(Float)
     reliability_score = Column(Float, default=1.0)
     is_available = Column(Boolean, default=True)
+    # Volunteers opt in to WhatsApp offers. The number is stored because we must send to it;
+    # it is never returned by the API. phone_hash identifies inbound replies without a lookup on the raw number.
+    whatsapp = Column(String, nullable=True)
+    phone_hash = Column(String, nullable=True, unique=True, index=True)
 
     tasks = relationship("Task", back_populates="volunteer")
+
+    @property
+    def has_whatsapp(self) -> bool:
+        return bool(self.whatsapp)
 
 
 class Reporter(Base):
@@ -79,6 +87,17 @@ class Reporter(Base):
     reports = relationship("Incident", back_populates="reporter")
 
 
+class TaskState:
+    """offered: waiting for the volunteer's WhatsApp reply. accepted: volunteer (or coordinator) took it.
+    The rest are closed states and always have completed_at set."""
+    OFFERED = "offered"
+    ACCEPTED = "accepted"
+    DONE = "done"
+    DECLINED = "declined"
+    EXPIRED = "expired"
+    CANCELLED = "cancelled"
+
+
 class Task(Base):
     __tablename__ = "tasks"
 
@@ -88,6 +107,8 @@ class Task(Base):
     assigned_at = Column(DateTime, default=utcnow)
     completed_at = Column(DateTime, nullable=True)
     completion_proof_url = Column(String, nullable=True)
+    state = Column(String, default=TaskState.OFFERED)
+    accepted_at = Column(DateTime, nullable=True)  # set only when a volunteer accepts an offer
 
     incident = relationship("Incident", back_populates="tasks")
     volunteer = relationship("Volunteer", back_populates="tasks")

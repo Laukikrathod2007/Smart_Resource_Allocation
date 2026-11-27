@@ -36,6 +36,13 @@ Pipeline overhead: `POST /report` measured over 200 in-process requests, on the 
 Cost per request: $0 on the heuristic path. The Gemini cost was not measured.
 
 ## What it does
+- **Volunteer loop over WhatsApp**:
+  - The best-matched volunteer gets the request on WhatsApp and replies YES or NO.
+  - NO, or no reply within 15 minutes, passes it to the next best volunteer. Nobody is asked twice.
+  - The volunteer closes the task by replying DONE with a photo.
+  - `GET /dispatch/stats` reports acceptance rate and median time to accept, counted from task records.
+  - Messages are only logged unless `NOTIFY_MODE=twilio`.
+- **Location follow-up**: if a WhatsApp report has no location, the reporter is asked to share one. Their shared location is attached to the open request, which is then dispatched.
 - **Intake**: a Twilio WhatsApp webhook (signature-verified), a coordinator web form and in-app chat, and a server-to-server chatbot endpoint.
 - **Extraction**: Gemini first, then an OpenAI-compatible API, then a keyword heuristic that handles English, Hinglish and Devanagari keywords. If the message doesn't say how many people are affected, the count is stored as unknown. Nothing is guessed.
 - **Priority**: a 1-100 score from severity plus log(people). The formula is in `logic/scoring.py`.
@@ -45,14 +52,16 @@ Cost per request: $0 on the heuristic path. The Gemini cost was not measured.
 - **Hotspots**: past needs grouped on a grid of about 5 km. This describes what happened. It does not forecast.
 
 ## Tests
-`cd backend; .\venv\Scripts\python -m pytest -q` runs 47 tests:
+`cd backend; .\venv\Scripts\python -m pytest -q` runs 74 tests. They pass on SQLite and on PostgreSQL 16. They cover:
+- the WhatsApp volunteer loop: YES, NO, timeout, DONE with photo, nobody asked twice, and location sent after the report
+- the labelling tools and the eval accuracy floors
 - auth and roles, intake, matching and double-booking
 - the Twilio signature check and rate limits
 - AI outage, junk response and quota fallbacks, and the circuit breaker
 - photo upload validation (type sniffing, size, path traversal)
 - request IDs
 
-The same suite passes on PostgreSQL 16 with `TEST_DATABASE_URL=postgresql+psycopg2://...`.
+To run on PostgreSQL, set `TEST_DATABASE_URL=postgresql+psycopg2://...`.
 
 CI (`.github/workflows/ci.yml`) runs on every push. It runs the tests on SQLite and on a Postgres service container, the eval, and the frontend lint and build.
 
@@ -62,7 +71,10 @@ CI (`.github/workflows/ci.yml`) runs on every push. It runs the tests on SQLite 
 ## Known limits
 - No real users or pilot yet. Every number above comes from test data.
 - The eval set is small (60 messages) and self-labelled. Marathi has only 3 examples.
-- Volunteers have no app. A coordinator records task proof on their behalf by uploading a photo with notes. Photos go on local disk, so on Render they need a persistent disk or object storage.
+- The WhatsApp volunteer loop has only been tested against simulated Twilio webhooks. It has never been tried with a real phone. Real sending also needs a Twilio account, and an approved template for volunteers outside WhatsApp's 24-hour window.
+- Volunteers without WhatsApp still depend on a coordinator, who uploads the proof photo for them.
+- Photos go on local disk, so on Render they need a persistent disk or object storage.
+- On the Render free tier the service sleeps, which stops the offer-expiry check. Call `POST /tasks/expire-offers` from a cron job there.
 - Reports without a location fall back to a default map centre, are marked approximate, and are not auto-assigned.
 - The rate limiter and polling are single-process. There are no websockets.
 - SQLite by default for local use. PostgreSQL is tested in CI and in Docker.

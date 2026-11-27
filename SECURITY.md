@@ -15,6 +15,9 @@
 | Stored XSS via proof URL | Only `http(s)` URLs or our own `/uploads/` paths accepted | `test_proof_rejects_non_http_url` |
 | Malicious upload (HTML/SVG/script renamed `.png`) | Type checked from magic bytes, not the filename; random server-side name; 5 MB cap; served with `nosniff`; coordinator-only | `test_upload_rejects_html_disguised_as_png`, `test_upload_size_limit`, `test_upload_requires_operator` |
 | Path traversal on file fetch | Only names matching the server's own 32-hex format are served | `test_upload_path_traversal_blocked` |
+| Someone spoofs a volunteer's YES/NO | Webhook requires a valid Twilio signature; replies are matched by a keyed hash of the sender number; unknown numbers are treated as new reports | `test_unknown_sender_reply_is_treated_as_report`, `test_whatsapp_rejects_bad_signature` |
+| Volunteer phone exposed | Stored only because we must send to it; never returned by the API (`has_whatsapp` only); never logged | `test_whatsapp_number_never_returned` |
+| Webhook used to make the server fetch arbitrary URLs (SSRF) | Proof media fetched only from Twilio's own hosts over https | `test_media_from_other_hosts_is_not_fetched` |
 | Log injection via request ID | Client `X-Request-ID` accepted only if alphanumeric and 64 chars or fewer | `test_request_id_returned_and_sanitized` |
 | Double-booking race | Unique partial index on open tasks | `test_volunteer_never_double_booked` |
 | CORS abuse | Allow-list from `CORS_ORIGINS`, no credentials | `main.py` middleware |
