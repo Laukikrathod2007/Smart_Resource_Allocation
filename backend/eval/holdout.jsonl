@@ -1,0 +1,25 @@
+{"id": 101, "lang": "en", "text": "Our street has had no tap water for a week, 25 families", "type": "water", "urgent": false, "people": 100}
+{"id": 102, "lang": "en", "text": "Man fainted at the bus stop and is unconscious, come fast", "type": "medical", "urgent": true, "people": 1}
+{"id": 103, "lang": "en", "text": "We have nothing to eat, 6 people at home", "type": "food", "urgent": false, "people": 6}
+{"id": 104, "lang": "en", "text": "Wall of the hut fell down, family sleeping in the open", "type": "shelter", "urgent": false, "people": null}
+{"id": 105, "lang": "en", "text": "Two children swept away near the dam, emergency", "type": "rescue", "urgent": true, "people": 2}
+{"id": 106, "lang": "en", "text": "Need groceries for 12 elderly residents of the old age home", "type": "food", "urgent": false, "people": 12}
+{"id": 107, "lang": "en", "text": "Asthma attack, inhaler finished, please help now", "type": "medical", "urgent": true, "people": 1}
+{"id": 108, "lang": "en", "text": "Borewell dried up, village has to walk 5 km for water", "type": "water", "urgent": false, "people": null}
+{"id": 109, "lang": "en", "text": "Rain flooded the ground floor, 40 people moved to the temple, need mats and blankets", "type": "shelter", "urgent": false, "people": 40}
+{"id": 110, "lang": "en", "text": "Car fell into the canal, driver still inside", "type": "rescue", "urgent": true, "people": 1}
+{"id": 111, "lang": "en", "text": "Please send a wheelchair for my grandmother", "type": "general", "urgent": false, "people": 1}
+{"id": 112, "lang": "en", "text": "Lunch packets needed at the relief camp for 150 people", "type": "food", "urgent": false, "people": 150}
+{"id": 113, "lang": "en", "text": "Burn injuries from cooking gas cylinder blast, 3 hurt", "type": "medical", "urgent": false, "people": 3}
+{"id": 114, "lang": "en", "text": "Contaminated water causing diarrhoea in the colony", "type": "water", "urgent": false, "people": null}
+{"id": 115, "lang": "en", "text": "Stray dog bit a child, needs rabies vaccine", "type": "medical", "urgent": false, "people": 1}
+{"id": 116, "lang": "hinglish", "text": "Ghar mein kuch khane ko nahi hai, 4 log hai", "type": "food", "urgent": false, "people": 4}
+{"id": 117, "lang": "hinglish", "text": "Nal mein paani nahi aa raha poori gali mein", "type": "water", "urgent": false, "people": null}
+{"id": 118, "lang": "hinglish", "text": "Dadi ko saans lene mein dikkat ho rahi hai, jaldi aao", "type": "medical", "urgent": true, "people": 1}
+{"id": 119, "lang": "hinglish", "text": "Jhopdi jal gayi, 3 parivar beghar ho gaye", "type": "shelter", "urgent": false, "people": 12}
+{"id": 120, "lang": "hinglish", "text": "Building gir gayi, log andar dabe hai, turant aao", "type": "rescue", "urgent": true, "people": null}
+{"id": 121, "lang": "hinglish", "text": "Bachon ke liye doodh chahiye, 15 bachche", "type": "food", "urgent": false, "people": 15}
+{"id": 122, "lang": "hi", "text": "गाँव में पीने का पानी नहीं है", "type": "water", "urgent": false, "people": null}
+{"id": 123, "lang": "hi", "text": "बच्चे को तेज़ बुखार है, डॉक्टर चाहिए", "type": "medical", "urgent": false, "people": 1}
+{"id": 124, "lang": "hi", "text": "25 लोगों के लिए भोजन की ज़रूरत है", "type": "food", "urgent": false, "people": 25}
+{"id": 125, "lang": "mr", "text": "Ghar padla, rahayla jaga nahi", "type": "shelter", "urgent": false, "people": null}

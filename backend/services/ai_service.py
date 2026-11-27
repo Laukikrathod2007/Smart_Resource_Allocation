@@ -18,18 +18,43 @@ log = logging.getLogger("smartresource.ai")
 
 CATEGORIES = ("food", "water", "medical", "shelter", "rescue", "general")
 
-# Checked in order; the first category with a keyword hit wins.
+# Each keyword adds its weight to its category; the highest total wins, ties go to the
+# earlier category in CATEGORY_ORDER. Weight 2 = strong signal, 1 = supporting word.
+# Vocabulary was extended using misses on the dev set (eval/messages.jsonl) only;
+# eval/holdout.jsonl is never used for tuning.
 KEYWORDS = {
-    "medical": ["medical", "medicine", "hospital", "injury", "injured", "sick", "doctor", "fever", "bleeding",
-                "ambulance", "dawai", "dawa", "bimar", "बीमार", "दवा", "अस्पताल"],
-    "rescue": ["rescue", "trapped", "stuck", "flood", "drowning", "collapsed", "fasa", "phase", "फंसे", "बाढ़"],
-    "water": ["water", "drinking", "leak", "drought", "tanker", "pani", "paani", "पानी"],
-    "food": ["food", "hunger", "hungry", "ration", "meal", "khana", "khaana", "jevan", "anna", "खाना", "राशन"],
-    "shelter": ["shelter", "homeless", "roof", "tent", "house collapsed", "ghar", "घर", "blanket"],
+    "rescue": {
+        2: ["rescue", "trapped", "stuck", "drowning", "buried", "landslide",
+            "fire brigade", "fasa", "fase", "phase", "फंसे", "बाढ़"],
+        1: ["flood", "flooded", "boat", "collapsed", "fire", "canal", "nikalna", "inside"],
+    },
+    "medical": {
+        2: ["medical", "medicine", "hospital", "injury", "injured", "sick", "doctor", "fever", "bleeding",
+            "ambulance", "insulin", "anti-venom", "snake bite", "not breathing",
+            "behosh", "patient", "dengue", "dawai", "dawa", "bimar", "बीमार", "दवा", "अस्पताल"],
+        1: ["coughing", "breathing", "pregnant", "accident", "collapsed"],
+    },
+    "water": {
+        2: ["water", "drinking", "tanker", "hand pump", "pipeline", "sewage", "drought",
+            "pani", "paani", "पानी"],
+        1: ["leak", "pump"],
+    },
+    "food": {
+        2: ["food", "hunger", "hungry", "ration", "meal", "meals", "groceries", "rice", "dal", "milk",
+            "formula", "eaten", "khana", "khaana", "bhookhe", "jevan", "anna",
+            "खाना", "राशन"],
+        1: ["kitchen", "cooked"],
+    },
+    "shelter": {
+        2: ["shelter", "homeless", "roof", "tent", "tents", "tarpaulin", "blankets", "blanket",
+            "बेघर", "chhat"],
+        1: ["house", "houses", "huts", "ghar", "घर", "sleeping outside", "damaged buildings", "rehne"],
+    },
 }
+CATEGORY_ORDER = ["rescue", "medical", "water", "food", "shelter"]
 
 URGENT_WORDS = ["urgent", "emergency", "critical", "immediately", "asap", "dying", "bleeding", "trapped",
-                "turant", "jaldi", "तुरंत", "जल्दी"]
+                "not breathing", "drowning", "turant", "jaldi", "lavkar", "तुरंत", "जल्दी"]
 MODERATE_WORDS = ["soon", "moderate", "today", "needed"]
 MINOR_WORDS = ["minor", "small", "whenever", "not urgent"]
 
@@ -114,11 +139,12 @@ def parse_people(text: str) -> tuple[int, bool]:
 def heuristic_extract(input_text: str) -> dict:
     text = input_text.lower()
 
-    incident_type = "general"
-    for category, words in KEYWORDS.items():
-        if any(_contains(text, w) for w in words):
-            incident_type = category
-            break
+    scores = {
+        cat: sum(weight for weight, words in KEYWORDS[cat].items() for w in words if _contains(text, w))
+        for cat in CATEGORY_ORDER
+    }
+    best = max(CATEGORY_ORDER, key=lambda c: (scores[c], -CATEGORY_ORDER.index(c)))
+    incident_type = best if scores[best] > 0 else "general"
 
     severity = 5
     if any(_contains(text, w) for w in URGENT_WORDS):

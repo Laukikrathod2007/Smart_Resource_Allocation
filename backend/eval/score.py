@@ -25,8 +25,8 @@ from services import ai_service  # noqa: E402
 URGENT_THRESHOLD = 8
 
 
-def load() -> list[dict]:
-    with open(HERE / "messages.jsonl", encoding="utf-8") as f:
+def load(name: str = "messages.jsonl") -> list[dict]:
+    with open(HERE / name, encoding="utf-8") as f:
         return [json.loads(line) for line in f if line.strip()]
 
 
@@ -90,9 +90,12 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--with-llm", action="store_true", help="also call the configured LLM (costs money)")
     ap.add_argument("--json", action="store_true", help="print machine-readable JSON only")
+    ap.add_argument("--set", default="messages.jsonl",
+                    help="messages.jsonl (dev set, used while tuning) or holdout.jsonl (never tuned on)")
     args = ap.parse_args()
 
-    rows = load()
+    rows = load(args.set)
+    print(f"eval set: {args.set} ({len(rows)} messages)", file=sys.stderr)
     systems = {
         "baseline_majority": predict_majority(rows),
         "heuristic": ai_service.heuristic_extract,

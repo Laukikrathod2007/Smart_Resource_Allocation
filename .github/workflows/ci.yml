@@ -19,8 +19,10 @@ jobs:
           cache-dependency-path: backend/requirements*.txt
       - run: pip install -r requirements-dev.txt
       - run: python -m pytest -q
-      - name: Extraction eval (offline, heuristic vs baseline)
-        run: python eval/score.py
+      - name: Extraction eval (offline, heuristic vs baseline, dev and holdout)
+        run: |
+          python eval/score.py
+          python eval/score.py --set holdout.jsonl
         env:
           JWT_SECRET: ci-only-secret-not-used-for-anything-real-000
 

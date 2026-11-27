@@ -15,15 +15,19 @@ npm run dev                 # open http://localhost:5173 and sign in with the bo
 Check it's running: `curl http://localhost:8000/health`. API docs are at `http://localhost:8000/docs`.
 
 ## Results
-Extraction accuracy on 60 hand-labelled messages: 36 English, 14 Hinglish, 7 Hindi in Devanagari, 3 Romanized Marathi. Reproduce with `python eval/score.py` from `backend/`.
+There are two hand-labelled sets. The **dev** set has 60 messages (36 English, 14 Hinglish, 7 Hindi, 3 Marathi) and is used for tuning. The **holdout** set has 25 messages (15 English, 6 Hinglish, 3 Hindi, 1 Marathi) and is not used for choosing keywords. Reproduce with `python eval/score.py --set holdout.jsonl` from `backend/`. The rules are in [backend/eval/README.md](backend/eval/README.md).
 
-| System | Category accuracy | Urgent precision | Urgent recall | Urgent F1 | People-count accuracy | p95 latency |
+| System | Set | Category accuracy | Urgent precision | Urgent recall | Urgent F1 | People-count accuracy |
 |---|---|---|---|---|---|---|
-| Baseline (always the most common category) | 0.267 | 0.0 | 0.0 | 0.0 | 0.400 | ~0 ms |
-| Keyword heuristic (offline fallback) | **0.733** | 1.0 | 0.6 | 0.75 | **0.683** | 0.45 ms |
-| Gemini | not measured. On 2026-11-27 all 60 calls returned HTTP 429 (quota exhausted). Re-run with `python eval/score.py --with-llm` | | | | | |
+| Baseline (always the most common category) | holdout | 0.24 | 0.0 | 0.0 | 0.0 | 0.28 |
+| Keyword heuristic v1 | holdout | 0.28 | 1.0 | 0.5 | 0.67 | 0.56 |
+| **Keyword heuristic v2 (current)** | **holdout** | **0.40** | 1.0 | 0.5 | 0.67 | 0.56 |
+| Keyword heuristic v2 | dev (tuned on) | 0.967 | 1.0 | 0.7 | 0.82 | 0.68 |
+| Gemini | both | not measured. On 2026-11-27 all calls returned HTTP 429 (quota exhausted). Run `--with-llm` | | | | |
 
-Caveat: I labelled the set myself while writing the heuristic, so the heuristic score is optimistic. A blind set labelled by someone else is the next step.
+What the numbers mean: the heuristic reaches 0.97 on messages it was tuned on and 0.40 on new wording. A keyword list doesn't generalise, so it's a fallback for outages, not the main extractor. The main claim depends on a Gemini score on the holdout, which hasn't been run yet. One person wrote and labelled both sets.
+
+Heuristic latency is p95 under 0.5 ms per message.
 
 Pipeline overhead: `POST /report` measured over 200 in-process requests, on the heuristic path with SQLite, gives p50 11.6 ms and p95 16.0 ms (`python scripts/bench.py`). This excludes network time and LLM time. Each LLM call is capped at 6 s.
 
@@ -77,7 +81,9 @@ Case 6: Gemini down or returning prose. Expected the request to still succeed. F
 
 Case 7: on 2026-11-27, during the Gemini eval run, every call came back `429 RESOURCE_EXHAUSTED` and the free-tier quota was used up. In the app, requests still succeeded through the heuristic. The eval showed a misleading 0.0. Fix: the eval now counts provider errors and warns when a score isn't a real measurement. A circuit breaker also skips Gemini for 60 s after a 429, a 5xx or a timeout, so only the first request in a quota outage pays for the failed call. Tests: `test_quota_error_trips_breaker`, `test_bad_json_does_not_trip_breaker`.
 
-Heuristic misses from the eval run, still open: "kids have not eaten" was classified as shelter, "not breathing" as rescue, "hand pump broken" as general, and "landslide ... buried" as general. The heuristic has no concept of eating, breathing or burial. An LLM should handle these, which is still to be measured.
+Case 8, eval leakage: after tuning the heuristic, holdout accuracy jumped from 0.28 to 0.92. A check showed about 35 of the new keywords appear only in holdout messages, which means they were picked by looking at holdout errors. Fix: those words were removed. The honest holdout score is 0.40. The check is in `backend/eval/README.md`, along with a rule that a holdout is spent once you've read its misses.
+
+Still open on the holdout: "fainted", "unconscious", "nothing to eat", "swept away", "rabies" and "saans" (breath) all fall to `general`. The heuristic only knows the words it was given, and closing that gap is the LLM's job.
 
 ## Docs
 [ARCHITECTURE.md](ARCHITECTURE.md) · [DECISIONS.md](DECISIONS.md) · [RUNBOOK.md](RUNBOOK.md) · [SECURITY.md](SECURITY.md)

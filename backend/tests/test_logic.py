@@ -91,3 +91,32 @@ def test_related_skill_scores_partial():
     related = calculate_match_score(vol(2, "first aid"), INCIDENT)
     none = calculate_match_score(vol(3, "construction"), INCIDENT)
     assert exact > related > none
+
+
+# --- eval regression floors: fail CI if accuracy drops below the recorded numbers ---
+
+def _eval(set_name):
+    import importlib.util
+    from pathlib import Path
+    from services.ai_service import heuristic_extract
+    spec = importlib.util.spec_from_file_location("score", Path(__file__).resolve().parents[1] / "eval" / "score.py")
+    score = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(score)
+    return score.score(score.load(set_name), heuristic_extract)
+
+
+def test_dev_accuracy_floor():
+    r = _eval("messages.jsonl")
+    assert r["type_acc"] >= 0.95 and r["people_acc"] >= 0.65
+
+
+def test_holdout_accuracy_floor():
+    r = _eval("holdout.jsonl")
+    assert r["type_acc"] >= 0.40 and r["urgent_precision"] >= 0.99
+
+
+def test_weighted_scoring_resolves_conflicts():
+    # "flooded" (rescue, weight 1) must not beat "water ... drinking" (water, weight 2+2).
+    assert heuristic_extract("flooded street, no drinking water")["type"] == "water"
+    # Strong rescue signal wins over a passing water word.
+    assert heuristic_extract("people trapped in flood water, need rescue")["type"] == "rescue"
