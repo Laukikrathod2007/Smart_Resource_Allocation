@@ -5,7 +5,9 @@ const CHANNEL_LABELS = { web: 'Web form', chatbot: 'Chatbot', whatsapp: 'WhatsAp
 const CHANNEL_COLORS = { web: 'bg-blue-500', chatbot: 'bg-violet-500', whatsapp: 'bg-emerald-500' };
 
 // All values come from stored records via GET /stats and the incidents list. Nothing is mocked.
-const AnalyticsPage = ({ impactMetrics }) => {
+const fmtMin = (v) => (v == null ? '-' : v < 120 ? `${v} min` : `${(v / 60).toFixed(1)} hrs`);
+
+const AnalyticsPage = ({ impactMetrics, pilotMetrics, onExportCsv }) => {
   const hours = impactMetrics?.medianResolutionHours;
   const stats = [
     { label: 'People Reached', value: String(impactMetrics?.peopleReached ?? 0), sub: 'Sum of stated counts on resolved needs', icon: <Users />, color: 'bg-indigo-600' },
@@ -40,6 +42,38 @@ const AnalyticsPage = ({ impactMetrics }) => {
           </div>
         ))}
       </div>
+
+      {pilotMetrics && (
+        <div className="bg-slate-900/70 p-6 rounded-xl border border-slate-700 shadow-sm mb-8">
+          <div className="flex items-center justify-between mb-4 gap-4">
+            <div>
+              <h3 className="text-sm font-bold text-slate-100 uppercase tracking-tight">Response times</h3>
+              <p className="text-xs text-slate-400 mt-1">
+                Medians from {pilotMetrics.requests} requests, timed from when each arrived. Compare these with your
+                pre-pilot baseline (docs/PILOT.md).
+              </p>
+            </div>
+            {onExportCsv && (
+              <button onClick={onExportCsv} className="h-9 px-3 rounded-lg border border-slate-600 bg-slate-800 text-xs font-semibold text-slate-200 hover:bg-slate-700 shrink-0">
+                Download CSV
+              </button>
+            )}
+          </div>
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 text-sm">
+            {[
+              ['To first volunteer offer', fmtMin(pilotMetrics.median_minutes_to_first_offer)],
+              ['To a volunteer accepting', fmtMin(pilotMetrics.median_minutes_to_accept)],
+              ['To resolved', fmtMin(pilotMetrics.median_minutes_to_resolve)],
+              ['Needed a handover', `${pilotMetrics.requests_needing_handover} of ${pilotMetrics.requests}`],
+            ].map(([label, value]) => (
+              <div key={label} className="rounded-lg border border-slate-700 bg-slate-800/50 p-3">
+                <p className="text-xs text-slate-400">{label}</p>
+                <p className="text-xl font-semibold text-white mt-1">{value}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       <div className="bg-slate-900/70 p-6 rounded-xl border border-slate-700 shadow-sm max-w-xl">
         <div className="flex items-center gap-2 mb-6">

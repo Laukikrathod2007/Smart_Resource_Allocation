@@ -76,6 +76,7 @@ function App() {
   const [riskZones, setRiskZones] = useState([]);
   const [serverStats, setServerStats] = useState(null);
   const [dispatchStats, setDispatchStats] = useState(null);
+  const [pilotMetrics, setPilotMetrics] = useState(null);
 
   const [fieldReport, setFieldReport] = useState('');
   const [reportTitle, setReportTitle] = useState('');
@@ -150,7 +151,7 @@ function App() {
     try {
       const role = localStorage.getItem('auth_role') || currentRole;
       const operator = role === 'admin' || role === 'operator';
-      const [incRes, riskRes, statsRes, volRes, taskRes, dispRes] = await Promise.all([
+      const [incRes, riskRes, statsRes, volRes, taskRes, dispRes, pilotRes] = await Promise.all([
         api.get('/incidents'),
         api.get('/risk-zones'),
         api.get('/stats'),
@@ -158,6 +159,7 @@ function App() {
         operator ? api.get('/volunteers') : Promise.resolve({ data: [] }),
         operator ? api.get('/tasks') : Promise.resolve({ data: [] }),
         operator ? api.get('/dispatch/stats') : Promise.resolve({ data: null }),
+        operator ? api.get('/metrics/summary') : Promise.resolve({ data: null }),
       ]);
       setIncidents(incRes.data || []);
       setVolunteers(volRes.data || []);
@@ -165,6 +167,7 @@ function App() {
       setRiskZones(riskRes.data || []);
       setServerStats(statsRes.data || null);
       setDispatchStats(dispRes.data || null);
+      setPilotMetrics(pilotRes.data || null);
     } catch (err) {
       if (err?.response?.status === 401) {
         setAuthToken('');
@@ -395,6 +398,21 @@ function App() {
       notify('Volunteer task created');
     } catch (error) {
       notify(error?.response?.data?.detail || 'Assignment Integrity Fault', 'error');
+    }
+  };
+
+  // The CSV endpoint needs the bearer token, so fetch it as a blob instead of a plain link.
+  const exportRequestsCsv = async () => {
+    try {
+      const res = await api.get('/metrics/requests.csv', { responseType: 'blob' });
+      const url = URL.createObjectURL(res.data);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `requests-${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      notify('Unable to export CSV', 'error');
     }
   };
 
@@ -639,7 +657,9 @@ function App() {
               agentResult={agentResult}
             />
           )}
-          {visibleTab === 'analytics' && <AnalyticsPage impactMetrics={impactMetrics} />}
+          {visibleTab === 'analytics' && (
+            <AnalyticsPage impactMetrics={impactMetrics} pilotMetrics={pilotMetrics} onExportCsv={canOperate ? exportRequestsCsv : null} />
+          )}
           {visibleTab === 'manual' && <UserManualPage />}
         </div>
       </main>

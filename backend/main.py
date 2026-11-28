@@ -359,6 +359,9 @@ async def whatsapp_webhook(
         reply += " Share your location so we can send the nearest volunteer."
     else:
         reply += " A coordinator will assign a volunteer."
+    # This is a volunteer coordination tool, not an emergency service. Urgent reports always get the pointer.
+    if incident.severity >= 8:
+        reply += f" {dispatch.EMERGENCY_NOTE}"
     return _twiml(reply)
 
 
@@ -615,6 +618,28 @@ def dispatch_stats(db: Session = Depends(get_db)):
         "volunteers_on_whatsapp": db.query(func.count(models.Volunteer.id)).filter(
             models.Volunteer.whatsapp.isnot(None)).scalar(),
     }
+
+
+@app.get("/metrics/summary", dependencies=[Depends(OPERATORS)])
+def metrics_summary(db: Session = Depends(get_db)):
+    """Pilot numbers: median minutes from report to offer, to acceptance and to resolution."""
+    from services import metrics
+    return metrics.summary(metrics.request_rows(db))
+
+
+@app.get("/metrics/requests.csv", dependencies=[Depends(OPERATORS)])
+def metrics_csv(db: Session = Depends(get_db)):
+    """One row per request with step timings. No names, phone numbers or message text."""
+    import csv
+    import io
+
+    from services import metrics
+    buf = io.StringIO()
+    writer = csv.DictWriter(buf, fieldnames=metrics.COLUMNS)
+    writer.writeheader()
+    writer.writerows(metrics.request_rows(db))
+    return Response(content=buf.getvalue(), media_type="text/csv",
+                    headers={"Content-Disposition": 'attachment; filename="requests.csv"'})
 
 
 @app.post("/seed", dependencies=[Depends(ADMINS)])

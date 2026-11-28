@@ -158,6 +158,14 @@ def test_whatsapp_accepts_valid_signature(client):
     res = client.post("/whatsapp/webhook", data=form, headers={"X-Twilio-Signature": sig})
     assert res.status_code == 200
     assert "Request #" in res.text and "Share your location" in res.text
+    assert "112" not in res.text  # not urgent, so no emergency pointer
+
+
+def test_urgent_whatsapp_report_points_to_emergency_number(client):
+    form = {"Body": "urgent, man not breathing near gate 2", "From": "whatsapp:+919800000001"}
+    sig = compute_signature("twilio-test-token", URL, form)
+    res = client.post("/whatsapp/webhook", data=form, headers={"X-Twilio-Signature": sig})
+    assert "call 112" in res.text
 
 
 # --- rate limit ---

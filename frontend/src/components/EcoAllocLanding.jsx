@@ -10,44 +10,44 @@ import {
 
 const powerCards = [
   {
-    eyebrow: 'AI Intelligence',
-    title: 'AI community need extraction',
+    eyebrow: 'Intake',
+    title: 'Messages in any of four languages',
     description:
-      'The AI engine converts WhatsApp messages and field notes into structured community needs in seconds.',
-    bullets: ['Works with unstructured text', 'Auto-tags urgency and category', 'Fallback parser if AI fails'],
+      'WhatsApp messages in English, Hindi, Hinglish or Marathi become a category, an urgency and a people count. Gemini runs first, with an offline fallback if it is down.',
+    bullets: ['Missing counts stay "not stated" instead of being guessed', 'Asks the reporter for a location when it is missing', 'Signed Twilio webhooks only'],
     icon: <FileWarning size={18} />,
   },
   {
     eyebrow: 'Coordination',
-    title: 'Volunteer allocation engine',
+    title: 'Offers go to volunteers on WhatsApp',
     description:
-      'Automatically matches requests to the best available volunteers using skills, proximity, and current workload.',
-    bullets: ['Skill-based matching', 'Availability-aware routing', 'Status lifecycle tracking'],
+      'The best free volunteer is chosen by skill, distance and reliability and gets the request on WhatsApp. They reply YES, NO, or DONE with a photo.',
+    bullets: ['No reply in 15 min: the next volunteer is asked', 'Nobody is asked twice for one request', 'One open task per volunteer, enforced by the database'],
     icon: <Users size={18} />,
   },
   {
     eyebrow: 'Visibility',
-    title: 'Live community map',
+    title: 'Shared map and queue',
     description:
-      'See coverage across districts in real time. Community needs and volunteers appear on one shared impact map.',
-    bullets: ['Community need + volunteer layers', 'Urgency legend', 'Fast situational awareness'],
+      'Coordinators see every open need, who it was offered to and where it stands, with hotspots of past requests on the map.',
+    bullets: ['Volunteer locations visible to coordinators only', 'Hotspots describe past reports, not forecasts', 'Refreshes every 10 seconds'],
     icon: <Globe size={18} />,
   },
   {
-    eyebrow: 'Impact',
-    title: 'Analytics & reporting',
+    eyebrow: 'Evidence',
+    title: 'Response times you can check',
     description:
-      'Track fulfillment throughput, resolution rates, and community impact from a single analytics dashboard.',
-    bullets: ['Impact KPIs from stored records', 'Median time to resolve', 'Channel attribution'],
+      'Every step is timestamped: request, offer, acceptance, resolution. Medians and a CSV with no personal data let a group compare against how they worked before.',
+    bullets: ['Median minutes to accept and to resolve', 'Volunteer acceptance rate', 'CSV export for a pilot report'],
     icon: <ChartNoAxesCombined size={18} />,
   },
 ];
 
 const flowSteps = [
-  { title: 'Need Intake', subtitle: 'Community requests arrive from WhatsApp, field app, or manual web form with location context.' },
-  { title: 'AI Validation', subtitle: 'Gemini + fallback parser classify request type, detect urgency, and estimate people affected.' },
-  { title: 'Volunteer Matching', subtitle: 'Matching engine selects the best volunteer by skills, reliability, and distance from the request.' },
-  { title: 'Live Resolution', subtitle: 'NGO coordinators track status transitions and closure metrics for audit-ready delivery logs.' },
+  { title: 'Request arrives', subtitle: 'Someone messages the WhatsApp number, or a coordinator logs it on the web.' },
+  { title: 'Understood and ranked', subtitle: 'Category, urgency and people count are extracted, and a priority score is set.' },
+  { title: 'Offered to a volunteer', subtitle: 'The best free match gets it on WhatsApp. A NO or no reply moves it to the next person.' },
+  { title: 'Closed with proof', subtitle: 'The volunteer replies DONE with a photo, and the coordinator sees the timings.' },
 ];
 
 function ImpactFlowLanding({ onEnter }) {
@@ -101,7 +101,7 @@ function ImpactFlowLanding({ onEnter }) {
             Turn community requests into <span className="bg-gradient-to-r from-cyan-300 to-blue-400 bg-clip-text text-transparent">coordinated action.</span>
           </h1>
           <p className="mt-5 text-base sm:text-lg text-slate-300 max-w-3xl leading-relaxed mx-auto">
-            Smart Resource helps NGOs unify scattered community requests, validate them with AI, route volunteers intelligently, and track measurable impact.
+            People message one WhatsApp number. The best-matched volunteer gets the request on WhatsApp and replies YES, NO, or DONE with a photo. Coordinators watch it all on one screen.
           </p>
           <div className="mt-7 flex flex-col sm:flex-row gap-3 justify-center">
             <button onClick={onEnter} className="h-12 px-7 rounded-xl bg-gradient-to-r from-blue-500 to-cyan-400 text-white font-semibold hover:brightness-110 transition inline-flex items-center justify-center gap-2">
@@ -113,7 +113,7 @@ function ImpactFlowLanding({ onEnter }) {
           </div>
 
           <div className="mt-10 flex flex-wrap gap-3 text-sm font-semibold text-slate-200 justify-center">
-            <span className="px-3 py-1 rounded-full bg-white/5 border border-white/15">AI request validation</span>
+            <span className="px-3 py-1 rounded-full bg-white/5 border border-white/15">English · Hindi · Hinglish · Marathi</span>
             <span className="px-3 py-1 rounded-full bg-white/5 border border-white/15">Role-based access</span>
             <span className="px-3 py-1 rounded-full bg-white/5 border border-white/15">Live map view</span>
             <span className="px-3 py-1 rounded-full bg-white/5 border border-white/15">WhatsApp intake</span>
@@ -125,10 +125,10 @@ function ImpactFlowLanding({ onEnter }) {
           <div className="max-w-3xl">
             <div className="text-xs font-bold tracking-widest text-cyan-300 uppercase">What powers Smart Resource</div>
             <h2 className="mt-3 text-3xl sm:text-4xl font-extrabold tracking-tight text-white">
-              Not just a dashboard, an impact operations engine
+              From a WhatsApp message to a volunteer at the door
             </h2>
             <p className="mt-4 text-slate-300 leading-relaxed">
-              Built for NGOs, volunteer networks, and community teams: verified intake, structured need data, fast assignment, and measurable impact.
+              Built for NGOs, college service units and community groups that coordinate volunteers by phone today.
             </p>
           </div>
 
@@ -194,7 +194,7 @@ function ImpactFlowLanding({ onEnter }) {
           <div className="text-xs font-bold tracking-widest text-white/60 uppercase">For NGOs</div>
           <h2 className="mt-3 text-3xl sm:text-4xl font-extrabold tracking-tight">Coordinate faster. Serve better.</h2>
             <p className="mt-4 text-white/70 leading-relaxed">
-              Role-based access, audit-friendly request lifecycle, and AI-assisted intake make it safer to operate at scale.
+              Role-based access, a timestamped record of every offer and reply, and a 2-week pilot plan with a baseline week, so you can see whether it helps your group before relying on it.
             </p>
           </div>
           <div className="mt-8 grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -215,8 +215,8 @@ function ImpactFlowLanding({ onEnter }) {
 
         {/* CTA */}
         <section className="mt-16 text-center">
-          <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-white">Ready to run a live community support platform?</h2>
-          <p className="mt-4 text-slate-300">Start with the dashboard now, with AI intake, volunteer assignment, and impact tracking already wired.</p>
+          <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-white">Try it with your group</h2>
+          <p className="mt-4 text-slate-300">Run it for two weeks next to how you work today, and compare the response times. This is not an emergency service. For life-threatening cases, call 112.</p>
           <div className="mt-7 flex flex-col sm:flex-row gap-3 justify-center">
             <button onClick={onEnter} className="h-12 px-7 rounded-xl bg-gradient-to-r from-blue-500 to-cyan-400 text-white font-semibold hover:brightness-110 transition">
               Enter Dashboard

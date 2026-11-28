@@ -1,8 +1,18 @@
 # Smart Resource Allocation
 
-NGO coordinators get community requests from WhatsApp, phone calls and field notes, and the requests are scattered and unstructured. This app turns each message into a structured need (category, urgency, people affected), ranks it, and assigns the nearest free volunteer with the right skill.
+![CI](https://github.com/OWNER/REPO/actions/workflows/ci.yml/badge.svg)
 
-Status: working prototype. It has no production users yet. See [Known limits](#known-limits).
+NGO coordinators get help requests as scattered WhatsApp messages in mixed languages, and then phone volunteers one by one. This app:
+1. turns each message into a structured need (category, urgency, people affected) and ranks it
+2. offers it **over WhatsApp** to the best-matched free volunteer
+3. lets that volunteer reply YES, NO, or DONE with a photo
+4. moves the offer to the next volunteer when nobody answers
+
+**See it work in 10 seconds, no accounts needed:** `cd backend; python scripts/demo.py`, then open [docs/demo_transcript.md](docs/demo_transcript.md).
+
+Status: working, tested prototype. It has no real users yet, and the [pilot plan](docs/PILOT.md) is how that will be measured. For reviewers: [case study and skills](docs/CASE_STUDY.md) · [known limits](#known-limits)
+
+> This is a volunteer coordination tool, not an emergency service. Urgent WhatsApp reports are told to call 112.
 
 ## Quick start (Windows, Python 3.11, Node 22)
 ```powershell
@@ -52,7 +62,7 @@ Cost per request: $0 on the heuristic path. The Gemini cost was not measured.
 - **Hotspots**: past needs grouped on a grid of about 5 km. This describes what happened. It does not forecast.
 
 ## Tests
-`cd backend; .\venv\Scripts\python -m pytest -q` runs 74 tests. They pass on SQLite and on PostgreSQL 16. They cover:
+`cd backend; .\venv\Scripts\python -m pytest -q` runs 78 tests. They pass on SQLite and on PostgreSQL 16. They cover:
 - the WhatsApp volunteer loop: YES, NO, timeout, DONE with photo, nobody asked twice, and location sent after the report
 - the labelling tools and the eval accuracy floors
 - auth and roles, intake, matching and double-booking

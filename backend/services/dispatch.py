@@ -44,6 +44,9 @@ def parse_reply(text: str) -> str | None:
     return None
 
 
+EMERGENCY_NOTE = "For life-threatening emergencies call 112."
+
+
 def offer_message(incident: models.Incident, task: models.Task) -> str:
     people = f"{incident.people_affected} people" if incident.people_known else "people count not stated"
     maps = f"https://maps.google.com/?q={incident.latitude:.5f},{incident.longitude:.5f}"
