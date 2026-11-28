@@ -1,6 +1,6 @@
 # Smart Resource Allocation
 
-![CI](https://github.com/Laukikrathod2007/Smart_Resource_Allocation/actions/workflows/ci.yml/badge.svg)](https://github.com/Laukikrathod2007/Smart_Resource_Allocation/actions/workflows/ci.yml)
+[![CI](https://github.com/Laukikrathod2007/Smart_Resource_Allocation/actions/workflows/ci.yml/badge.svg)](https://github.com/Laukikrathod2007/Smart_Resource_Allocation/actions/workflows/ci.yml)
 
 NGO coordinators get help requests as scattered WhatsApp messages in mixed languages, and then phone volunteers one by one. This app:
 1. turns each message into a structured need (category, urgency, people affected) and ranks it
