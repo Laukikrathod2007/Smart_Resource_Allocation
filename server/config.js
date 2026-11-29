@@ -26,11 +26,29 @@ function readFloat(name, fallback) {
   return Number.isFinite(parsed) ? parsed : fallback;
 }
 
+const isProduction = process.env.NODE_ENV === 'production';
+
 let jwtSecret = (process.env.JWT_SECRET || '').trim();
 if (INSECURE_DEFAULTS.has(jwtSecret) || jwtSecret.length < 32) {
+  if (isProduction) {
+    console.error('[SmartResource] FATAL: JWT_SECRET must be set to a random value of 32+ characters in production.');
+    process.exit(1);
+  }
   jwtSecret = crypto.randomBytes(48).toString('hex');
-  console.warn('[SmartResource] JWT_SECRET not configured; generated ephemeral runtime secret.');
+  console.warn('[SmartResource] JWT_SECRET not configured; generated ephemeral runtime secret (dev only).');
 }
+
+const phoneHashSecret = (process.env.PHONE_HASH_SECRET || '').trim();
+if (isProduction && phoneHashSecret.length < 32) {
+  console.error('[SmartResource] FATAL: PHONE_HASH_SECRET must be set to 32+ characters in production.');
+  process.exit(1);
+}
+
+const VALID_ROLES = new Set(['admin', 'operator', 'viewer']);
+const configuredRole = (process.env.FIREBASE_DEFAULT_ROLE || '').trim().toLowerCase();
+const firebaseDefaultRole = VALID_ROLES.has(configuredRole) && configuredRole !== 'admin'
+  ? configuredRole
+  : (isProduction ? 'viewer' : 'operator');
 
 const rawCors = process.env.CORS_ORIGINS || 'http://localhost:3000,http://127.0.0.1:3000';
 
@@ -38,12 +56,16 @@ export const settings = {
   jwtSecret,
   jwtAlgorithm: (process.env.JWT_ALGORITHM || 'HS256').trim() || 'HS256',
   accessTokenMinutes: readInt('ACCESS_TOKEN_EXPIRE_MINUTES', 30),
-  phoneHashSecret: (process.env.PHONE_HASH_SECRET || '').trim() || jwtSecret,
+  isProduction,
+  phoneHashSecret: phoneHashSecret || jwtSecret,
+  rootAdminEmail: (process.env.ROOT_ADMIN_EMAIL || '').trim().toLowerCase(),
+  firebaseDefaultRole,
   corsOrigins: rawCors.split(',').map((o) => o.trim()).filter(Boolean),
   allowSelfRegistration: readBool('ALLOW_SELF_REGISTRATION', false),
-  seedDemoData: readBool('SEED_DEMO_DATA', true),
-  bootstrapAdminEmail: (process.env.BOOTSTRAP_ADMIN_EMAIL || 'coordinator@demo.local').trim().toLowerCase(),
-  bootstrapAdminPassword: process.env.BOOTSTRAP_ADMIN_PASSWORD || 'Demo-Pass-123',
+  seedDemoData: readBool('SEED_DEMO_DATA', !isProduction),
+  // No built-in admin account: both values must be provided by the operator.
+  bootstrapAdminEmail: (process.env.BOOTSTRAP_ADMIN_EMAIL || '').trim().toLowerCase(),
+  bootstrapAdminPassword: process.env.BOOTSTRAP_ADMIN_PASSWORD || '',
   bootstrapAdminName: process.env.BOOTSTRAP_ADMIN_NAME || 'Platform Admin',
   chatbotSecret: (process.env.CHATBOT_WEBHOOK_SECRET || '').trim(),
   twilioAuthToken: (process.env.TWILIO_AUTH_TOKEN || '').trim(),

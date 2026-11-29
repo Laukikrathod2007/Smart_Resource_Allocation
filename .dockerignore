@@ -1,0 +1,14 @@
+node_modules
+frontend/node_modules
+frontend/dist
+.git
+.github
+.aistudio
+.env
+.env.*
+!.env.example
+docs
+backend
+*.log
+*.docx
+*.zip

@@ -2,71 +2,39 @@ name: ci
 
 on:
   push:
+    branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
-  backend:
+  build:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: backend
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-          cache: pip
-          cache-dependency-path: backend/requirements*.txt
-      - run: pip install -r requirements-dev.txt
-      - run: python -m pytest -q
-      - name: End-to-end demo (scripted WhatsApp scenario through the real API)
-        run: python scripts/demo.py
-      - name: Extraction eval (offline, heuristic vs baseline, every eval set present)
-        run: |
-          python eval/score.py
-          python eval/score.py --set holdout.jsonl
-          if [ -f eval/holdout2.jsonl ]; then python eval/score.py --set holdout2.jsonl; fi
-        env:
-          JWT_SECRET: ci-only-secret-not-used-for-anything-real-000
-
-  backend-postgres:
-    runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:16-alpine
-        env:
-          POSTGRES_PASSWORD: test
-          POSTGRES_DB: sr_test
-        ports: ["5432:5432"]
-        options: >-
-          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
-    defaults:
-      run:
-        working-directory: backend
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-          cache: pip
-          cache-dependency-path: backend/requirements*.txt
-      - run: pip install -r requirements-dev.txt
-      - run: python -m pytest -q
-        env:
-          TEST_DATABASE_URL: postgresql+psycopg2://postgres:test@localhost:5432/sr_test
-
-  frontend:
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: frontend
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
           cache: npm
-          cache-dependency-path: frontend/package-lock.json
-      - run: npm ci
+      - run: npm install --no-audit --no-fund
       - run: npm run lint
       - run: npm run build
+      - name: Server boots and answers /health
+        env:
+          NODE_ENV: production
+          PORT: "3999"
+          JWT_SECRET: ci-only-jwt-secret-0123456789abcdef0123456789
+          PHONE_HASH_SECRET: ci-only-phone-secret-0123456789abcdef012345
+        run: |
+          node server.js &
+          for i in $(seq 1 20); do curl -fs http://127.0.0.1:3999/health && exit 0; sleep 1; done
+          echo "server did not become healthy"; exit 1
+      - name: Production audit (report only)
+        run: npm audit --omit=dev || true
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t smartresource:ci .

@@ -1,116 +1,223 @@
-# Smart Resource Allocation
+<div align="center">
+
+<img src="docs/assets/logo.svg" alt="SmartResource logo" width="104" height="104" />
+
+# SmartResource
+
+### AI-powered resource allocation and volunteer dispatch for disaster response and NGOs
+
+Turn scattered WhatsApp messages, web reports and voice calls into ranked, mapped, assigned tasks in seconds.
 
 [![CI](https://github.com/Laukikrathod2007/Smart_Resource_Allocation/actions/workflows/ci.yml/badge.svg)](https://github.com/Laukikrathod2007/Smart_Resource_Allocation/actions/workflows/ci.yml)
+![Node](https://img.shields.io/badge/node-22-339933?logo=node.js&logoColor=white)
+![React](https://img.shields.io/badge/react-19-61DAFB?logo=react&logoColor=black)
+![Firebase](https://img.shields.io/badge/firebase-auth%20%2B%20firestore-FFCA28?logo=firebase&logoColor=black)
+![Gemini](https://img.shields.io/badge/AI-Gemini-4285F4?logo=google&logoColor=white)
+![License](https://img.shields.io/badge/license-MIT-blue)
+![Status](https://img.shields.io/badge/status-pre--production-orange)
 
-NGO coordinators get help requests as scattered WhatsApp messages in mixed languages, and then phone volunteers one by one. This app:
-1. turns each message into a structured need (category, urgency, people affected) and ranks it
-2. offers it **over WhatsApp** to the best-matched free volunteer
-3. lets that volunteer reply YES, NO, or DONE with a photo
-4. moves the offer to the next volunteer when nobody answers
+[Features](#features) · [Screenshots](#screenshots) · [Architecture](#architecture) · [Quick start](#quick-start) · [Configuration](#configuration) · [Deployment](#deployment) · [Security](#security) · [Roadmap](#roadmap)
 
-**See it work in 10 seconds, no accounts needed:** `cd backend; python scripts/demo.py`, then open [docs/demo_transcript.md](docs/demo_transcript.md).
+</div>
 
-Status: working, tested prototype. It has no real users yet, and the [pilot plan](docs/PILOT.md) is how that will be measured. For reviewers: [case study and skills](docs/CASE_STUDY.md) · [known limits](#known-limits)
+---
 
-> This is a volunteer coordination tool, not an emergency service. Urgent WhatsApp reports are told to call 112.
+> **Not an emergency service.** SmartResource is a coordination tool for NGOs and volunteer networks. In an emergency, people must call their local emergency number (112 in India).
 
-## Quick start (Windows, Python 3.11, Node 22)
-```powershell
-cd backend; python -m venv venv; .\venv\Scripts\pip install -r requirements-dev.txt
-copy .env.example .env      # then set JWT_SECRET, BOOTSTRAP_ADMIN_EMAIL, BOOTSTRAP_ADMIN_PASSWORD
-.\venv\Scripts\python -m uvicorn main:app --port 8000
-cd ..\frontend; copy .env.example .env; npm ci
-npm run dev                 # open http://localhost:5173 and sign in with the bootstrap admin
+## Why SmartResource
+
+During a flood, a quake or a food shortage, help requests arrive as unstructured WhatsApp messages in several languages. Coordinators read them one by one, guess which is most urgent, and phone volunteers manually. Time is lost and the most critical cases can be missed.
+
+SmartResource automates that loop:
+
+1. **Understand.** AI reads each report and extracts the need (food, water, medical, shelter, rescue), severity, people affected and location.
+2. **Prioritise.** Every request gets a 1 to 100 priority score and appears on a live map.
+3. **Match.** The best free volunteer is chosen by skill, distance and reliability.
+4. **Dispatch.** The volunteer receives the offer on WhatsApp and replies `YES`, `NO` or `DONE` with a photo. If nobody answers in time, the offer moves to the next volunteer.
+5. **Prove.** Completion photos are attached to the task for an audit trail.
+
+## Features
+
+| Area | What it does |
+|---|---|
+| **Multi-channel intake** | Web form, WhatsApp (Twilio webhook), external chatbot endpoint, and live voice. |
+| **AI triage** | Gemini extracts category, severity, people count and location. A keyword heuristic is the fallback if the AI is down or over quota. |
+| **Priority scoring** | 1 to 100 score from severity and number of people affected. |
+| **Volunteer matching** | Ranks free volunteers by skill, distance and reliability. One open task per volunteer. |
+| **WhatsApp dispatch loop** | Offer, accept or decline, timeout handover to the next volunteer, location follow-up, completion with photo proof. |
+| **Live map** | Incidents, volunteers and risk zones on an interactive map with Google Maps place search. |
+| **Field Intelligence** | Google Search and Maps grounding to find nearby facilities and summarise the local situation, saved as briefs. |
+| **Voice Copilot** | Real-time voice assistant over WebSocket (Gemini Live) for hands-free reporting. |
+| **Predictive Intelligence** | Risk-zone view to anticipate where demand will rise. |
+| **Analytics and metrics** | Dispatch stats, acceptance rate, time to accept, request CSV export. |
+| **Roles and access** | Admin, operator and viewer roles. Firebase Auth sign-in with email or Google. |
+| **Multi-language** | Interface strings in `frontend/src/i18n.js`. |
+| **Resilience** | AI circuit breaker, request timeouts, rate limits on public endpoints, offline report queue in the browser. |
+
+## Screenshots
+
+<table>
+  <tr>
+    <td align="center"><b>Landing</b><br/><img src="docs/screenshots/landing.png" width="420" alt="Landing page" /></td>
+    <td align="center"><b>Sign in</b><br/><img src="docs/screenshots/auth.png" width="420" alt="Sign in" /></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Live map</b><br/><img src="docs/screenshots/map-view.png" width="420" alt="Live map view" /></td>
+    <td align="center"><b>Field Intelligence</b><br/><img src="docs/screenshots/field-intelligence.png" width="420" alt="Field Intelligence" /></td>
+  </tr>
+  <tr>
+    <td align="center" colspan="2"><b>Voice Copilot</b><br/><img src="docs/screenshots/voice-copilot.png" width="520" alt="Voice Copilot" /></td>
+  </tr>
+</table>
+
+## Architecture
+
+```mermaid
+flowchart LR
+  WA[WhatsApp user] -->|Twilio webhook, signed| API
+  WEB[Coordinator browser] -->|Firebase ID token| API
+  BOT[External chatbot] -->|shared secret| API
+  VOICE[Voice Copilot] <-->|WebSocket| API
+
+  subgraph Node["Node.js / Express server"]
+    API[REST + WebSocket API] --> TRIAGE[AI triage]
+    API --> SCORE[Priority scoring]
+    API --> MATCH[Volunteer matching]
+    API --> DISPATCH[WhatsApp dispatch loop]
+    TRIAGE -->|1| GEM[Gemini]
+    TRIAGE -->|fallback| HEUR[Keyword heuristic]
+  end
+
+  API --> FS[(Firestore)]
+  DISPATCH -->|offers| TW[Twilio WhatsApp]
+  WEB --- SPA[React 19 + Vite SPA served by the same server]
 ```
-Check it's running: `curl http://localhost:8000/health`. API docs are at `http://localhost:8000/docs`.
 
-## Results
-There are two hand-labelled sets. The **dev** set has 60 messages (36 English, 14 Hinglish, 7 Hindi, 3 Marathi) and is used for tuning. The **holdout** set has 25 messages (15 English, 6 Hinglish, 3 Hindi, 1 Marathi) and is not used for choosing keywords. Reproduce with `python eval/score.py --set holdout.jsonl` from `backend/`. The rules are in [backend/eval/README.md](backend/eval/README.md).
+**Stack:** React 19, Vite, Tailwind CSS 4, Framer Motion, Leaflet, Three.js on the frontend. Node.js, Express, `ws`, Firebase Admin on the server. Firebase Auth and Firestore for identity and data. Gemini for AI. Twilio for WhatsApp.
 
-| System | Set | Category accuracy | Urgent precision | Urgent recall | Urgent F1 | People-count accuracy |
-|---|---|---|---|---|---|---|
-| Baseline (always the most common category) | holdout | 0.24 | 0.0 | 0.0 | 0.0 | 0.28 |
-| Keyword heuristic v1 | holdout | 0.28 | 1.0 | 0.5 | 0.67 | 0.56 |
-| **Keyword heuristic v2 (current)** | **holdout** | **0.40** | 1.0 | 0.5 | 0.67 | 0.56 |
-| Keyword heuristic v2 | dev (tuned on) | 0.967 | 1.0 | 0.74 | 0.85 | 0.68 |
-| Gemini | both | not measured. On 2026-11-27 all calls returned HTTP 429 (quota exhausted). Run `--with-llm` | | | | |
+### Repository layout
 
-Independent labels: a guide, a blind relabelling sheet, an import validator and an agreement tool (Cohen's kappa) are ready in [backend/eval/](backend/eval/README.md). They are waiting for a second labeller, and the results aren't in yet.
+```
+.
+├── server.js                 Express app, routes, WebSocket upgrade
+├── server/                   ai, dispatch, gemini (voice), logic, metrics, store, config
+├── frontend/                 React SPA (Vite)
+│   └── src/components/       Pages: Dashboard, Map, Incidents, Assignments, Analytics, ...
+├── firestore.rules           Default-deny, schema-validated security rules
+├── firestore.rules.test.ts   Rules tests
+├── docs/                     Case study, pilot plan, demo transcript, assets
+├── ARCHITECTURE.md  DECISIONS.md  SECURITY.md  RUNBOOK.md
+└── PRODUCTION_READINESS.md   Open issues to fix before launch
+```
 
-What the numbers mean: the heuristic reaches 0.97 on messages it was tuned on and 0.40 on new wording. A keyword list doesn't generalise, so it's a fallback for outages, not the main extractor. The main claim depends on a Gemini score on the holdout, which hasn't been run yet. One person wrote and labelled both sets.
+## Quick start
 
-Heuristic latency is p95 under 0.5 ms per message.
+**Requirements:** Node.js 22 or newer, npm, a Firebase project (Auth and Firestore enabled).
 
-Pipeline overhead: `POST /report` measured over 200 in-process requests, on the heuristic path with SQLite, gives p50 11.6 ms and p95 16.0 ms (`python scripts/bench.py`). This excludes network time and LLM time. Each LLM call is capped at 6 s.
+```bash
+git clone https://github.com/Laukikrathod2007/Smart_Resource_Allocation.git
+cd Smart_Resource_Allocation
 
-Cost per request: $0 on the heuristic path. The Gemini cost was not measured.
+npm install
+cp .env.example .env        # Windows: copy .env.example .env
+# fill in the values, see Configuration below
 
-## What it does
-- **Volunteer loop over WhatsApp**:
-  - The best-matched volunteer gets the request on WhatsApp and replies YES or NO.
-  - NO, or no reply within 15 minutes, passes it to the next best volunteer. Nobody is asked twice.
-  - The volunteer closes the task by replying DONE with a photo.
-  - `GET /dispatch/stats` reports acceptance rate and median time to accept, counted from task records.
-  - Messages are only logged unless `NOTIFY_MODE=twilio`.
-- **Location follow-up**: if a WhatsApp report has no location, the reporter is asked to share one. Their shared location is attached to the open request, which is then dispatched.
-- **Intake**: a Twilio WhatsApp webhook (signature-verified), a coordinator web form and in-app chat, and a server-to-server chatbot endpoint.
-- **Extraction**: Gemini first, then an OpenAI-compatible API, then a keyword heuristic that handles English, Hinglish and Devanagari keywords. If the message doesn't say how many people are affected, the count is stored as unknown. Nothing is guessed.
-- **Priority**: a 1-100 score from severity plus log(people). The formula is in `logic/scoring.py`.
-- **Matching**: ranks free volunteers within 50 km by skill (50%), distance (35%) and reliability (15%). A database index guarantees a volunteer never has two open tasks.
-- **Roles**: Admin creates accounts. Coordinators handle intake and assignment. Viewers see needs and hotspots but not volunteer locations.
-- **Dashboards**: every number is counted from stored records (`GET /stats`).
-- **Hotspots**: past needs grouped on a grid of about 5 km. This describes what happened. It does not forecast.
+npm run dev                 # starts the API and frontend dev setup
+```
 
-## Tests
-`cd backend; .\venv\Scripts\python -m pytest -q` runs 78 tests. They pass on SQLite and on PostgreSQL 16. They cover:
-- the WhatsApp volunteer loop: YES, NO, timeout, DONE with photo, nobody asked twice, and location sent after the report
-- the labelling tools and the eval accuracy floors
-- auth and roles, intake, matching and double-booking
-- the Twilio signature check and rate limits
-- AI outage, junk response and quota fallbacks, and the circuit breaker
-- photo upload validation (type sniffing, size, path traversal)
-- request IDs
+Production build and run:
 
-To run on PostgreSQL, set `TEST_DATABASE_URL=postgresql+psycopg2://...`.
+```bash
+npm run build               # builds frontend into frontend/dist
+npm start                   # NODE_ENV=production node server.js
+```
 
-CI (`.github/workflows/ci.yml`) runs on every push. It runs the tests on SQLite and on a Postgres service container, the eval, and the frontend lint and build.
+Check it's alive: `curl http://localhost:3000/health`
 
-## Run with Docker (PostgreSQL)
-`docker compose up --build`. The API comes up on `http://localhost:8000`, or set `API_PORT=8010` if 8000 is taken. Verified locally on 2026-11-27: `/health` ok, admin login ok, and a report was created and auto-assigned on Postgres.
+## Configuration
 
-## Known limits
-- No real users or pilot yet. Every number above comes from test data.
-- The eval set is small (60 messages) and self-labelled. Marathi has only 3 examples.
-- The WhatsApp volunteer loop has only been tested against simulated Twilio webhooks. It has never been tried with a real phone. Real sending also needs a Twilio account, and an approved template for volunteers outside WhatsApp's 24-hour window.
-- Volunteers without WhatsApp still depend on a coordinator, who uploads the proof photo for them.
-- Photos go on local disk, so on Render they need a persistent disk or object storage.
-- On the Render free tier the service sleeps, which stops the offer-expiry check. Call `POST /tasks/expire-offers` from a cron job there.
-- Reports without a location fall back to a default map centre, are marked approximate, and are not auto-assigned.
-- The rate limiter and polling are single-process. There are no websockets.
-- SQLite by default for local use. PostgreSQL is tested in CI and in Docker.
-- There are no migrations framework, only additive column upgrades (see `DECISIONS.md`).
+Copy `.env.example` to `.env`. Never commit `.env`; it is git-ignored.
 
-## Real failures found and fixed
-Case 1: "food needed near ward 5". Expected an unknown people count, got 5. Cause: the regex took any number. Fix: a number must be followed by a people word. Test: `test_ward_number_is_not_people`.
+| Variable | Required | Purpose |
+|---|---|---|
+| `JWT_SECRET` | Yes in production | 32+ character random secret for signed sessions. |
+| `PHONE_HASH_SECRET` | Yes in production | Key used to hash phone numbers. Separate from `JWT_SECRET`. |
+| `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_PASSWORD` | First run | Creates the first admin. Password must be 10+ characters. |
+| `CORS_ORIGINS` | Yes in production | Comma-separated list of allowed web origins. |
+| `GEMINI_API_KEY` | Recommended | Enables AI triage, Field Intelligence and Voice Copilot. |
+| `AI_PROVIDER`, `AI_MODEL`, `AI_TIMEOUT_SECONDS` | No | AI provider selection and timeout. |
+| `VITE_GOOGLE_MAPS_API_KEY` | Recommended | Maps and place search. Restrict it by HTTP referrer. |
+| `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_WHATSAPP_FROM` | For WhatsApp | Sending and verifying WhatsApp messages. |
+| `TWILIO_WEBHOOK_URL` | For WhatsApp | Public URL of `/whatsapp/webhook`, used to verify signatures. |
+| `NOTIFY_MODE` | No | `log` (default, nothing is sent) or `twilio`. |
+| `CHATBOT_WEBHOOK_SECRET` | If using the chatbot | Shared secret for `/chatbot/report`. |
+| `OFFER_TIMEOUT_MINUTES`, `OFFER_SWEEP_SECONDS` | No | How long a volunteer has to answer, and how often expiry is checked. |
+| `RATE_LIMIT_PER_MINUTE` | No | Per-IP limit on public endpoints. Default 20. |
+| `SEED_DEMO_DATA` | No | Set to `false` in production to skip demo volunteers. |
 
-Case 2: a message with no count. Expected the same output every time, got a random 10 to 50. Cause: `random.randint` in the fallback. Fix: store the count as unknown. Test: `test_no_count_is_deterministic`.
+## API overview
 
-Case 3: nine reports arrive with seven free volunteers. Expected seven unique assignments. Risk: a read-then-write race could double-book. Fix: a unique partial index plus retrying the next candidate. Test: `test_volunteer_never_double_booked`.
+| Method and path | Access | Purpose |
+|---|---|---|
+| `GET /health` | Public | Liveness and AI provider status. |
+| `POST /auth/firebase` | Public, rate limited | Exchange a Firebase ID token for a session. |
+| `POST /report` | Operator | Create an incident from the web. |
+| `POST /whatsapp/webhook` | Twilio signature | Incoming WhatsApp messages and replies. |
+| `POST /chatbot/report` | Shared secret | Reports from an external chatbot. |
+| `GET /incidents`, `/stats`, `/risk-zones` | Signed in | Live data for the dashboard and map. |
+| `GET /volunteers`, `/tasks` | Operator | Volunteer and task data. |
+| `POST /tasks`, `POST /tasks/:id/proof` | Operator | Assign a task and attach proof. |
+| `POST /uploads`, `GET /uploads/:name` | Operator | Proof photo upload and fetch. |
+| `GET /dispatch/stats`, `/metrics/summary`, `/metrics/requests.csv` | Operator | Dispatch and pilot metrics. |
+| `POST /api/grounding/facilities`, `/situation` | Signed in | Field Intelligence lookups. |
 
-Case 4: the startup seed and `/seed` both inserted volunteers. Expected 7, the local DB had 12, with 5 duplicate names. Fix: idempotent seeding. Test: `test_seed_is_idempotent`.
+## Deployment
 
-Case 5: 17 of 30 local incidents shared one hardcoded phone number, and 3 more had a malformed 13-digit number that the validator accepted. Fix: the frontend no longer sends a phone number, numbers are validated as 8 to 15 digits, and they're stored as hashes. Test: `test_phone_is_not_stored_in_plaintext`.
+The server and frontend ship as one Node process. The target host must run Node 22, allow WebSockets, and be able to reach Firebase and Google APIs.
 
-Case 6: Gemini down or returning prose. Expected the request to still succeed. Fix: catch the error, time out after 6 s, and fall back to the heuristic. Tests: `test_ai_provider_down_falls_back`, `test_ai_returns_junk_falls_back`.
+> Deploy with the included `Dockerfile` or `render.yaml`. See [RUNBOOK.md](RUNBOOK.md). Data is held in server memory today, so do not use it for real data yet. See [PRODUCTION_READINESS.md](PRODUCTION_READINESS.md).
 
-Case 7: on 2026-11-27, during the Gemini eval run, every call came back `429 RESOURCE_EXHAUSTED` and the free-tier quota was used up. In the app, requests still succeeded through the heuristic. The eval showed a misleading 0.0. Fix: the eval now counts provider errors and warns when a score isn't a real measurement. A circuit breaker also skips Gemini for 60 s after a 429, a 5xx or a timeout, so only the first request in a quota outage pays for the failed call. Tests: `test_quota_error_trips_breaker`, `test_bad_json_does_not_trip_breaker`.
+Recommended target: **Google Cloud Run** with Firebase Hosting or a CDN in front for static files. Run a single instance until the in-memory state listed in the readiness report is moved to a shared store.
 
-Case 8, eval leakage: after tuning the heuristic, holdout accuracy jumped from 0.28 to 0.92. A check showed about 35 of the new keywords appear only in holdout messages, which means they were picked by looking at holdout errors. Fix: those words were removed. The honest holdout score is 0.40. The check is in `backend/eval/README.md`, along with a rule that a holdout is spent once you've read its misses.
+## Security
 
-Still open on the holdout: "fainted", "unconscious", "nothing to eat", "swept away", "rabies" and "saans" (breath) all fall to `general`. The heuristic only knows the words it was given, and closing that gap is the LLM's job.
+- Firestore rules are default-deny with strict schema validation on every collection.
+- Twilio webhooks are verified by signature. Chatbot endpoint needs a shared secret.
+- Phone numbers are stored only as keyed hashes for reporters. Volunteer numbers are never returned by the API.
+- Uploads are limited in size and served with `nosniff`.
+- Rate limits protect login, webhook, chatbot and AI endpoints.
+- No secrets are committed. `.env` is git-ignored.
 
-## Docs
-[ARCHITECTURE.md](ARCHITECTURE.md) · [DECISIONS.md](DECISIONS.md) · [RUNBOOK.md](RUNBOOK.md) · [SECURITY.md](SECURITY.md)
+Report vulnerabilities privately to the maintainer. See [SECURITY.md](SECURITY.md) and the open risks in [PRODUCTION_READINESS.md](PRODUCTION_READINESS.md).
 
-## Deploy
-See [RUNBOOK.md](RUNBOOK.md). Use PostgreSQL on Render, because its disk is wiped on every deploy.
+## Testing and quality
+
+```bash
+npm run lint          # Firestore rules lint and frontend ESLint
+npm run build         # production frontend build
+```
+
+Unit tests exist for triage logic and Firestore validation in `frontend/src`. A Firestore rules test file is in `firestore.rules.test.ts`.
+
+## Roadmap
+
+- [ ] Update deploy files, CI and docs to the Node and Firebase stack
+- [ ] Persist all application data in Firestore instead of process memory
+- [ ] Shared rate limiting and scheduled offer expiry for multi-instance scaling
+- [ ] Measure Gemini extraction accuracy on the labelled holdout set
+- [ ] Pilot with a real NGO and publish results
+- [ ] Retention policy and data deletion for personal data
+
+## Contributing
+
+1. Fork the repo and create a branch.
+2. Run `npm run lint` and `npm run build` before opening a pull request.
+3. Keep secrets out of commits.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
+
+<div align="center">
+<sub>Built to get help to the right person faster.</sub>
+</div>

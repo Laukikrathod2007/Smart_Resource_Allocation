@@ -7,6 +7,7 @@ import express from 'express';
 import { getApp as getFirebaseAdminApp, getApps as getFirebaseAdminApps, initializeApp as initFirebaseAdmin } from 'firebase-admin/app';
 import { getAuth as getFirebaseAdminAuth } from 'firebase-admin/auth';
 import jwt from 'jsonwebtoken';
+import helmet from 'helmet';
 import multer from 'multer';
 import { settings } from './server/config.js';
 import { attachLiveVoiceWss, fetchSituationBrief, findNearbyFacilities } from './server/gemini.js';
@@ -49,7 +50,6 @@ const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 const PHONE_RE = /^\+?\d{8,15}$/;
 const WHATSAPP_RE = /^\+\d{8,15}$/;
-const BOOTSTRAPPED_ADMIN_EMAIL = 'jamesckear226@gmail.com';
 
 let firebaseAdminApp = null;
 try {
@@ -67,6 +67,29 @@ try {
 }
 
 const app = express();
+app.disable('x-powered-by');
+// Behind Cloud Run / Render / any load balancer, trust one proxy hop so req.ip is the real client.
+app.set('trust proxy', Number.parseInt(process.env.TRUST_PROXY_HOPS || '1', 10));
+app.use(
+  helmet({
+    // The SPA loads Maps, Firebase, Google Fonts and map tiles, so a strict CSP is set per deployment.
+    // Enable it with CSP_ENABLED=true after testing against your domains.
+    contentSecurityPolicy: process.env.CSP_ENABLED === 'true'
+      ? {
+          useDefaults: true,
+          directives: {
+            'script-src': ["'self'", "'unsafe-inline'", 'https://maps.googleapis.com', 'https://www.gstatic.com', 'https://apis.google.com'],
+            'img-src': ["'self'", 'data:', 'blob:', 'https:'],
+            'connect-src': ["'self'", 'wss:', 'https://*.googleapis.com', 'https://*.firebaseio.com', 'https://*.google.com'],
+            'frame-src': ["'self'", 'https://*.firebaseapp.com', 'https://accounts.google.com'],
+            'media-src': ["'self'", 'blob:', 'data:'],
+          },
+        }
+      : false,
+    crossOriginEmbedderPolicy: false,
+    crossOriginOpenerPolicy: { policy: 'same-origin-allow-popups' },
+  }),
+);
 app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: false }));
 
@@ -128,7 +151,7 @@ function decodeAuthUser(req) {
 
 function upsertFirebaseUser({ email, name }) {
   const normalized = String(email || '').trim().toLowerCase();
-  const isRootAdmin = normalized === BOOTSTRAPPED_ADMIN_EMAIL;
+  const isRootAdmin = Boolean(settings.rootAdminEmail) && normalized === settings.rootAdminEmail;
   let user = store.users.find((u) => u.email === normalized);
   if (!user) {
     user = {
@@ -136,7 +159,7 @@ function upsertFirebaseUser({ email, name }) {
       email: normalized,
       full_name: name ? String(name).slice(0, 120) : normalized.split('@')[0],
       password_hash: hashPassword(crypto.randomBytes(24).toString('hex')),
-      role: isRootAdmin ? UserRole.ADMIN : UserRole.OPERATOR,
+      role: isRootAdmin ? UserRole.ADMIN : settings.firebaseDefaultRole,
       is_active: true,
       created_at: utcNowIso(),
     };
@@ -869,6 +892,19 @@ async function startServer() {
     console.log(`[SmartResource] Server running on http://0.0.0.0:${PORT}`);
   });
   attachLiveVoiceWss(httpServer, { verifyToken: verifyWsToken });
+
+  // Graceful shutdown: stop accepting connections, let in-flight requests finish, then exit.
+  let shuttingDown = false;
+  const shutdown = (signal) => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    console.log(`[SmartResource] ${signal} received, shutting down`);
+    httpServer.close(() => process.exit(0));
+    httpServer.closeIdleConnections?.();
+    setTimeout(() => process.exit(1), 10_000).unref();
+  };
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
+  process.on('SIGINT', () => shutdown('SIGINT'));
 }
 
 startServer().catch((err) => {
