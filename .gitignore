@@ -52,3 +52,5 @@ pnpm-debug.log*
 
 # Internal notes (not published)
 PRODUCTION_READINESS.md
+RUNBOOK.md
+.env.example

@@ -75,7 +75,7 @@ Requirements: Node.js 22 or newer and a Firebase project.
 
 ```bash
 npm install
-cp .env.example .env     # add your own configuration values
+# create a .env file with your own configuration values
 npm run dev
 ```
 
@@ -86,7 +86,7 @@ npm run build
 npm start
 ```
 
-A `Dockerfile` is included for container deployment. Configuration options are documented in `.env.example`, and operating notes are in [RUNBOOK.md](RUNBOOK.md).
+A `Dockerfile` is included for container deployment.
 
 ## Status
 
