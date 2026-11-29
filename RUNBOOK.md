@@ -1,7 +1,7 @@
 # Runbook
 
 ## Deploy
-The app is one Node 22 process serving the API, WebSockets and the built frontend. Run **one instance only** until in-memory state is moved to a shared store (see `PRODUCTION_READINESS.md`).
+The app is one Node 22 process serving the API, WebSockets and the built frontend. Run **one instance only** until in-memory state is moved to a shared store.
 
 **Docker (any host, including Cloud Run):**
 ```bash

@@ -49,3 +49,6 @@ pnpm-debug.log*
 
 # Misc
 *.log
+
+# Internal notes (not published)
+PRODUCTION_READINESS.md
