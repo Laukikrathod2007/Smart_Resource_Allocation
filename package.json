@@ -11,7 +11,7 @@
     "build": "npm run build --workspace=frontend",
     "start": "NODE_ENV=production node server.js",
     "lint": "node frontend/node_modules/eslint/bin/eslint.js firestore.rules && npm run lint --workspace=frontend",
-    "test": "node --test tests/persistence.test.js"
+    "test": "node --test tests/persistence.test.js tests/server.test.js"
   },
   "dependencies": {
     "@firebase/eslint-plugin-security-rules": "^0.0.2",
@@ -27,5 +27,8 @@
     "multer": "^1.4.5-lts.1",
     "three": "^0.187.0",
     "ws": "^8.23.1"
+  },
+  "overrides": {
+    "@grpc/grpc-js": "^1.14.0"
   }
 }

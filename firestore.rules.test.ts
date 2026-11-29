@@ -18,8 +18,8 @@ export const DIRTY_DOZEN_PAYLOADS: DirtyDozenCase[] = [
     pillar: 'Email Spoofing',
     collection: '/users/spoof_uid',
     expected: 'PERMISSION_DENIED',
-    description: 'Admin email claim with email_verified=false must be rejected.',
-    payload: { uid: 'spoof_uid', email: 'jamesckear226@gmail.com', email_verified: false },
+    description: 'Admin claim without a verified email must be rejected.',
+    payload: { uid: 'spoof_uid', email: 'admin@example.org', email_verified: false, admin: true },
   },
   {
     id: 'DD-02',

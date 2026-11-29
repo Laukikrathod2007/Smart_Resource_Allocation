@@ -27,12 +27,13 @@ service cloud.firestore {
       return isSignedIn() && request.auth.token.email_verified == true;
     }
 
-    function isAdminEmail() {
-      return isVerified() && request.auth.token.email == 'jamesckear226@gmail.com';
+    function isRootAdmin() {
+      // Root admin is a Firebase custom claim set server-side (see ROOT_ADMIN_EMAIL), never an email in source.
+      return isVerified() && request.auth.token.admin == true;
     }
 
     function isAdmin() {
-      return isAdminEmail() || (
+      return isRootAdmin() || (
         isVerified() &&
         exists(/databases/$(database)/documents/admins/$(request.auth.uid))
       );
@@ -166,7 +167,7 @@ service cloud.firestore {
     // Users (PII isolated to owner or verified admin)
     match /users/{userId} {
       allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
-      allow list: if isVerified() && (existing().uid == request.auth.uid || isAdminEmail());
+      allow list: if isVerified() && (existing().uid == request.auth.uid || isRootAdmin());
       allow create: if isVerified() &&
         isValidId(userId) &&
         isValidUserProfile(incoming()) &&
@@ -191,19 +192,19 @@ service cloud.firestore {
     // Admin membership markers
     match /admins/{userId} {
       allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
-      allow list: if isAdminEmail();
+      allow list: if isRootAdmin();
       allow create: if isValidId(userId) &&
-        isAdminEmail() &&
+        isRootAdmin() &&
         isValidAdminRecord(incoming()) &&
         incoming().uid == userId &&
         incoming().grantedAt == request.time;
-      allow update, delete: if isValidId(userId) && isAdminEmail();
+      allow update, delete: if isValidId(userId) && isRootAdmin();
     }
 
     // Incidents
     match /incidents/{incidentId} {
       allow get: if isValidId(incidentId) && isVerified() && (existing().ownerUid == request.auth.uid || isAdmin());
-      allow list: if isVerified() && (existing().ownerUid == request.auth.uid || isAdminEmail());
+      allow list: if isVerified() && (existing().ownerUid == request.auth.uid || isRootAdmin());
       allow create: if isVerified() &&
         isValidId(incidentId) &&
         isValidIncident(incoming()) &&
@@ -229,7 +230,7 @@ service cloud.firestore {
     // Volunteers (PII-free directory records)
     match /volunteers/{volunteerId} {
       allow get: if isValidId(volunteerId) && isVerified() && (existing().ownerUid == request.auth.uid || isAdmin());
-      allow list: if isVerified() && (existing().ownerUid == request.auth.uid || isAdminEmail());
+      allow list: if isVerified() && (existing().ownerUid == request.auth.uid || isRootAdmin());
       allow create: if isVerified() &&
         isValidId(volunteerId) &&
         isValidVolunteer(incoming()) &&
@@ -253,7 +254,7 @@ service cloud.firestore {
     // Dispatch Tasks (Master-gated against parent incident)
     match /tasks/{taskId} {
       allow get: if isValidId(taskId) && isVerified() && (existing().ownerUid == request.auth.uid || isAdmin());
-      allow list: if isVerified() && (existing().ownerUid == request.auth.uid || isAdminEmail());
+      allow list: if isVerified() && (existing().ownerUid == request.auth.uid || isRootAdmin());
       allow create: if isVerified() &&
         isValidId(taskId) &&
         isValidTask(incoming()) &&
@@ -285,7 +286,7 @@ service cloud.firestore {
     // Field Intelligence Briefs (Maps & Search Grounding snapshots)
     match /field_briefs/{briefId} {
       allow get: if isValidId(briefId) && isVerified() && (existing().ownerUid == request.auth.uid || isAdmin());
-      allow list: if isVerified() && (existing().ownerUid == request.auth.uid || isAdminEmail());
+      allow list: if isVerified() && (existing().ownerUid == request.auth.uid || isRootAdmin());
       allow create: if isVerified() &&
         isValidId(briefId) &&
         isValidFieldBrief(incoming()) &&

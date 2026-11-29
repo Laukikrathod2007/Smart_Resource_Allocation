@@ -386,6 +386,14 @@ app.post('/auth/firebase', rateLimited('login'), async (req, res) => {
     if (!user.is_active) {
       return res.status(403).json({ detail: 'User is inactive' });
     }
+    // The root admin gets the Firestore admin claim so security rules can recognise them.
+    if (user.role === UserRole.ADMIN && decoded.admin !== true) {
+      try {
+        await getFirebaseAdminAuth(firebaseAdminApp).setCustomUserClaims(decoded.uid, { admin: true });
+      } catch (err) {
+        console.warn('[SmartResource] could not set admin claim:', err.message);
+      }
+    }
     const token = jwt.sign(
       { sub: String(user.id), role: user.role, auth_provider: 'firebase' },
       settings.jwtSecret,

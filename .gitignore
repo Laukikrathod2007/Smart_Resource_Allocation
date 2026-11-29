@@ -54,3 +54,12 @@ pnpm-debug.log*
 PRODUCTION_READINESS.md
 RUNBOOK.md
 .env.example
+
+# Not published
+/public/
+backend/
+ARCHITECTURE.md
+DECISIONS.md
+docs/*.md
+security_spec.md
+SmartResource_Project_Documentation.docx

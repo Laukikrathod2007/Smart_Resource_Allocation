@@ -321,7 +321,7 @@ function App() {
       setAuthRole(nextUser?.role || '');
       setShowLanding(false);
       setActiveTab('dashboard');
-      await upsertUserProfileInFirestore(fbUser, nextUser?.role || 'viewer').catch(() => {});
+      await upsertUserProfileInFirestore(fbUser).catch(() => {});
       await fetchData();
     } catch (err) {
       setAuthError(err?.response?.data?.detail || err?.message || 'Google sign-in failed');

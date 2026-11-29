@@ -105,13 +105,12 @@ export async function signOutFirebase() {
   await signOut(auth);
 }
 
-export async function upsertUserProfileInFirestore(fbUser, preferredRole = 'viewer') {
+export async function upsertUserProfileInFirestore(fbUser) {
   if (!db || !fbUser?.uid || !fbUser?.email) return;
   const uid = fbUser.uid;
   if (!isValidDocId(uid)) return;
   const path = `users/${uid}`;
   const docRef = doc(db, 'users', uid);
-  const role = USER_ROLES.includes(preferredRole) ? preferredRole : 'viewer';
 
   try {
     const existingSnap = await getDocFromServer(docRef);
@@ -129,7 +128,8 @@ export async function upsertUserProfileInFirestore(fbUser, preferredRole = 'view
         uid,
         email,
         displayName,
-        role: fbUser.email === 'jamesckear226@gmail.com' ? 'admin' : role === 'admin' ? 'viewer' : 'viewer',
+        // New profiles are always viewers. Admin rights come from a server-set custom claim.
+        role: 'viewer',
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
