@@ -1,0 +1,182 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated NGO coordinator or viewer profile stored per UID.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 254 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "role": { "type": "string", "enum": ["viewer", "operator", "admin"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "createdAt", "updatedAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Trusted administrator membership marker keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "grantedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "grantedAt"]
+    },
+    "Incident": {
+      "title": "Incident",
+      "description": "Community support request triaged by AI or field operators.",
+      "type": "object",
+      "properties": {
+        "incidentId": { "type": "number" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["food", "water", "medical", "shelter", "rescue", "general"] },
+        "severity": { "type": "number" },
+        "peopleAffected": { "type": "number" },
+        "peopleKnown": { "type": "boolean" },
+        "priorityScore": { "type": "number" },
+        "description": { "type": "string", "minLength": 5, "maxLength": 2000 },
+        "status": { "type": "string", "enum": ["reported", "assigned", "in-progress", "resolved", "cancelled"] },
+        "channel": { "type": "string", "enum": ["web", "whatsapp", "chatbot", "voice"] },
+        "latitude": { "type": "number" },
+        "longitude": { "type": "number" },
+        "locationApprox": { "type": "boolean" },
+        "aiSource": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "incidentId",
+        "ownerUid",
+        "type",
+        "severity",
+        "peopleAffected",
+        "peopleKnown",
+        "priorityScore",
+        "description",
+        "status",
+        "channel",
+        "latitude",
+        "longitude",
+        "locationApprox",
+        "aiSource",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Volunteer": {
+      "title": "Volunteer",
+      "description": "Field volunteer capability and coordinate profile (PII phone numbers excluded).",
+      "type": "object",
+      "properties": {
+        "volunteerId": { "type": "number" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "skills": { "type": "string", "maxLength": 240 },
+        "latitude": { "type": "number" },
+        "longitude": { "type": "number" },
+        "isAvailable": { "type": "boolean" },
+        "reliabilityScore": { "type": "number" },
+        "hasWhatsapp": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "volunteerId",
+        "ownerUid",
+        "name",
+        "skills",
+        "latitude",
+        "longitude",
+        "isAvailable",
+        "reliabilityScore",
+        "hasWhatsapp",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AssignmentTask": {
+      "title": "AssignmentTask",
+      "description": "Volunteer dispatch task linked to an Incident document.",
+      "type": "object",
+      "properties": {
+        "taskId": { "type": "number" },
+        "incidentDocId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "incidentId": { "type": "number" },
+        "volunteerId": { "type": "number" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "state": { "type": "string", "enum": ["offered", "accepted", "done", "declined", "expired", "cancelled"] },
+        "completionProofUrl": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "taskId",
+        "incidentDocId",
+        "incidentId",
+        "volunteerId",
+        "ownerUid",
+        "state",
+        "completionProofUrl",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "FieldBrief": {
+      "title": "FieldBrief",
+      "description": "Saved Gemini Google Maps or Google Search grounded situational intelligence brief.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "kind": { "type": "string", "enum": ["facilities", "situation"] },
+        "query": { "type": "string", "minLength": 2, "maxLength": 300 },
+        "summaryText": { "type": "string", "minLength": 1, "maxLength": 6000 },
+        "sourceTitles": { "type": "array" },
+        "sourceUrls": { "type": "array" },
+        "latitude": { "type": "number" },
+        "longitude": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerUid",
+        "kind",
+        "query",
+        "summaryText",
+        "sourceTitles",
+        "sourceUrls",
+        "latitude",
+        "longitude",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profiles gated strictly to owner UID or verified admin."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Trusted admin role markers writable only by verified root admin."
+    },
+    "/incidents/{incidentId}": {
+      "schema": { "$ref": "#/entities/Incident" },
+      "description": "Logged community needs persisted by authenticated coordinators."
+    },
+    "/volunteers/{volunteerId}": {
+      "schema": { "$ref": "#/entities/Volunteer" },
+      "description": "Synced volunteer directory entries without phone PII."
+    },
+    "/tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/AssignmentTask" },
+      "description": "Dispatch tasks tied to parent Incident documents."
+    },
+    "/field_briefs/{briefId}": {
+      "schema": { "$ref": "#/entities/FieldBrief" },
+      "description": "Grounded Maps/Search intelligence briefs saved by coordinators."
+    }
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "name": "smart-resource-allocation",
+  "private": true,
+  "version": "1.1.0",
+  "type": "module",
+  "workspaces": [
+    "frontend"
+  ],
+  "scripts": {
+    "dev": "node server.js",
+    "build": "npm run build --workspace=frontend",
+    "start": "NODE_ENV=production node server.js",
+    "lint": "node frontend/node_modules/eslint/bin/eslint.js firestore.rules && npm run lint --workspace=frontend"
+  },
+  "dependencies": {
+    "@firebase/eslint-plugin-security-rules": "^0.0.2",
+    "@google/genai": "^3.6.1",
+    "@vis.gl/react-google-maps": "^1.10.2",
+    "bcryptjs": "^2.4.3",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "firebase": "^13.4.0",
+    "firebase-admin": "^14.5.1",
+    "jsonwebtoken": "^9.0.2",
+    "multer": "^1.4.5-lts.1",
+    "three": "^0.187.0",
+    "ws": "^8.23.1"
+  }
+}

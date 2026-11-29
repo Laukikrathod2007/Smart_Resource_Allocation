@@ -1,0 +1,304 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net (Default-Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Hardened Primitives ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdminEmail() {
+      return isVerified() && request.auth.token.email == 'jamesckear226@gmail.com';
+    }
+
+    function isAdmin() {
+      return isAdminEmail() || (
+        isVerified() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isOwner(uid) {
+      return isVerified() && request.auth.uid == uid;
+    }
+
+    function isValidCoord(lat, lon) {
+      return lat is number && lat >= -90 && lat <= 90 &&
+        lon is number && lon >= -180 && lon <= 180;
+    }
+
+    // --- Entity Validation Blueprints ---
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'displayName', 'role', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 254 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120 &&
+        data.role in ['viewer', 'operator', 'admin'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAdminRecord(data) {
+      return data.keys().hasAll(['uid', 'grantedAt']) &&
+        data.keys().hasOnly(['uid', 'grantedAt']) &&
+        isValidId(data.uid) &&
+        data.grantedAt is timestamp;
+    }
+
+    function isValidIncident(data) {
+      return data.keys().hasAll([
+          'incidentId', 'ownerUid', 'type', 'severity', 'peopleAffected',
+          'peopleKnown', 'priorityScore', 'description', 'status', 'channel',
+          'latitude', 'longitude', 'locationApprox', 'aiSource', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'incidentId', 'ownerUid', 'type', 'severity', 'peopleAffected',
+          'peopleKnown', 'priorityScore', 'description', 'status', 'channel',
+          'latitude', 'longitude', 'locationApprox', 'aiSource', 'createdAt', 'updatedAt'
+        ]) &&
+        data.incidentId is number && data.incidentId >= 1 &&
+        isValidId(data.ownerUid) &&
+        data.type in ['food', 'water', 'medical', 'shelter', 'rescue', 'general'] &&
+        data.severity is number && data.severity >= 1 && data.severity <= 10 &&
+        data.peopleAffected is number && data.peopleAffected >= 1 && data.peopleAffected <= 100000 &&
+        data.peopleKnown is bool &&
+        data.priorityScore is number && data.priorityScore >= 1 && data.priorityScore <= 100 &&
+        data.description is string && data.description.size() >= 5 && data.description.size() <= 2000 &&
+        data.status in ['reported', 'assigned', 'in-progress', 'resolved', 'cancelled'] &&
+        data.channel in ['web', 'whatsapp', 'chatbot', 'voice'] &&
+        isValidCoord(data.latitude, data.longitude) &&
+        data.locationApprox is bool &&
+        data.aiSource is string && data.aiSource.size() >= 1 && data.aiSource.size() <= 64 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidVolunteer(data) {
+      return data.keys().hasAll([
+          'volunteerId', 'ownerUid', 'name', 'skills', 'latitude', 'longitude',
+          'isAvailable', 'reliabilityScore', 'hasWhatsapp', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'volunteerId', 'ownerUid', 'name', 'skills', 'latitude', 'longitude',
+          'isAvailable', 'reliabilityScore', 'hasWhatsapp', 'createdAt', 'updatedAt'
+        ]) &&
+        data.volunteerId is number && data.volunteerId >= 1 &&
+        isValidId(data.ownerUid) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.skills is string && data.skills.size() <= 240 &&
+        isValidCoord(data.latitude, data.longitude) &&
+        data.isAvailable is bool &&
+        data.reliabilityScore is number && data.reliabilityScore >= 0 && data.reliabilityScore <= 1 &&
+        data.hasWhatsapp is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidTask(data) {
+      return data.keys().hasAll([
+          'taskId', 'incidentDocId', 'incidentId', 'volunteerId',
+          'ownerUid', 'state', 'completionProofUrl', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'taskId', 'incidentDocId', 'incidentId', 'volunteerId',
+          'ownerUid', 'state', 'completionProofUrl', 'createdAt', 'updatedAt'
+        ]) &&
+        data.taskId is number && data.taskId >= 1 &&
+        isValidId(data.incidentDocId) &&
+        data.incidentId is number && data.incidentId >= 1 &&
+        data.volunteerId is number && data.volunteerId >= 1 &&
+        isValidId(data.ownerUid) &&
+        data.state in ['offered', 'accepted', 'done', 'declined', 'expired', 'cancelled'] &&
+        data.completionProofUrl is string && data.completionProofUrl.size() <= 500 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidFieldBrief(data) {
+      return data.keys().hasAll([
+          'ownerUid', 'kind', 'query', 'summaryText', 'sourceTitles',
+          'sourceUrls', 'latitude', 'longitude', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerUid', 'kind', 'query', 'summaryText', 'sourceTitles',
+          'sourceUrls', 'latitude', 'longitude', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.ownerUid) &&
+        data.kind in ['facilities', 'situation'] &&
+        data.query is string && data.query.size() >= 2 && data.query.size() <= 300 &&
+        data.summaryText is string && data.summaryText.size() >= 1 && data.summaryText.size() <= 6000 &&
+        data.sourceTitles is list && data.sourceTitles.size() <= 25 &&
+        (data.sourceTitles.size() == 0 || (data.sourceTitles[0] is string && data.sourceTitles[0].size() <= 200)) &&
+        data.sourceUrls is list && data.sourceUrls.size() <= 25 &&
+        (data.sourceUrls.size() == 0 || (data.sourceUrls[0] is string && data.sourceUrls[0].size() <= 500)) &&
+        isValidCoord(data.latitude, data.longitude) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // Connection health document (read-only ping doc)
+    match /test/{docId} {
+      allow get: if docId == 'connection';
+      allow list, write: if false;
+    }
+
+    // Users (PII isolated to owner or verified admin)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isVerified() && (existing().uid == request.auth.uid || isAdminEmail());
+      allow create: if isVerified() &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == userId &&
+        incoming().uid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (incoming().role == 'viewer' || isAdmin());
+      allow update: if isVerified() &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (isOwner(userId) && incoming().role == existing().role && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'updatedAt'])) ||
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'role', 'updatedAt']))
+        );
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    // Admin membership markers
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdminEmail();
+      allow create: if isValidId(userId) &&
+        isAdminEmail() &&
+        isValidAdminRecord(incoming()) &&
+        incoming().uid == userId &&
+        incoming().grantedAt == request.time;
+      allow update, delete: if isValidId(userId) && isAdminEmail();
+    }
+
+    // Incidents
+    match /incidents/{incidentId} {
+      allow get: if isValidId(incidentId) && isVerified() && (existing().ownerUid == request.auth.uid || isAdmin());
+      allow list: if isVerified() && (existing().ownerUid == request.auth.uid || isAdminEmail());
+      allow create: if isVerified() &&
+        isValidId(incidentId) &&
+        isValidIncident(incoming()) &&
+        incoming().ownerUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerified() &&
+        isValidId(incidentId) &&
+        isValidIncident(incoming()) &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().incidentId == existing().incidentId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (existing().status != 'resolved' && existing().status != 'cancelled' || isAdmin()) &&
+        (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'severity', 'peopleAffected', 'peopleKnown', 'priorityScore', 'description', 'latitude', 'longitude', 'locationApprox', 'updatedAt'])) ||
+          (existing().ownerUid == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+          (existing().ownerUid == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['latitude', 'longitude', 'locationApprox', 'updatedAt']))
+        );
+      allow delete: if isValidId(incidentId) && isAdmin();
+    }
+
+    // Volunteers (PII-free directory records)
+    match /volunteers/{volunteerId} {
+      allow get: if isValidId(volunteerId) && isVerified() && (existing().ownerUid == request.auth.uid || isAdmin());
+      allow list: if isVerified() && (existing().ownerUid == request.auth.uid || isAdminEmail());
+      allow create: if isVerified() &&
+        isValidId(volunteerId) &&
+        isValidVolunteer(incoming()) &&
+        incoming().ownerUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerified() &&
+        isValidId(volunteerId) &&
+        isValidVolunteer(incoming()) &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().volunteerId == existing().volunteerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['isAvailable', 'reliabilityScore', 'hasWhatsapp', 'skills', 'latitude', 'longitude', 'updatedAt'])) ||
+          (existing().ownerUid == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['isAvailable', 'reliabilityScore', 'hasWhatsapp', 'updatedAt']))
+        );
+      allow delete: if isValidId(volunteerId) && isAdmin();
+    }
+
+    // Dispatch Tasks (Master-gated against parent incident)
+    match /tasks/{taskId} {
+      allow get: if isValidId(taskId) && isVerified() && (existing().ownerUid == request.auth.uid || isAdmin());
+      allow list: if isVerified() && (existing().ownerUid == request.auth.uid || isAdminEmail());
+      allow create: if isVerified() &&
+        isValidId(taskId) &&
+        isValidTask(incoming()) &&
+        incoming().ownerUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/incidents/$(incoming().incidentDocId)) &&
+        (
+          get(/databases/$(database)/documents/incidents/$(incoming().incidentDocId)).data.ownerUid == request.auth.uid ||
+          isAdmin()
+        );
+      allow update: if isVerified() &&
+        isValidId(taskId) &&
+        isValidTask(incoming()) &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().taskId == existing().taskId &&
+        incoming().incidentDocId == existing().incidentDocId &&
+        incoming().incidentId == existing().incidentId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (existing().state != 'done' && existing().state != 'cancelled' || isAdmin()) &&
+        (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['state', 'completionProofUrl', 'updatedAt'])) ||
+          (existing().ownerUid == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['state', 'completionProofUrl', 'updatedAt']))
+        );
+      allow delete: if isValidId(taskId) && isAdmin();
+    }
+
+    // Field Intelligence Briefs (Maps & Search Grounding snapshots)
+    match /field_briefs/{briefId} {
+      allow get: if isValidId(briefId) && isVerified() && (existing().ownerUid == request.auth.uid || isAdmin());
+      allow list: if isVerified() && (existing().ownerUid == request.auth.uid || isAdminEmail());
+      allow create: if isVerified() &&
+        isValidId(briefId) &&
+        isValidFieldBrief(incoming()) &&
+        incoming().ownerUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(briefId) && isAdmin() &&
+        isValidFieldBrief(incoming()) &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['summaryText', 'sourceTitles', 'sourceUrls', 'updatedAt']);
+      allow delete: if isValidId(briefId) && (isOwner(existing().ownerUid) || isAdmin());
+    }
+  }
+}

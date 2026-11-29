@@ -1,0 +1,6 @@
+{
+  "name": "Smart Resource Allocation",
+  "description": "AI-enabled NGO resource allocation and volunteer coordination platform for community support requests, WhatsApp dispatch, and live map visibility.",
+  "requestFramePermissions": ["microphone", "geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

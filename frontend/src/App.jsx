@@ -1,11 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import axios from 'axios';
-import { 
-  RefreshCw, 
-  ShieldCheck
-} from 'lucide-react';
+import { onAuthStateChanged } from 'firebase/auth';
+import { motion as Motion } from 'framer-motion';
+import { Menu, Mic, RefreshCw } from 'lucide-react';
 
-// Components
 import Sidebar from './components/Sidebar';
 import ImpactFlowLanding from './components/EcoAllocLanding';
 import DashboardPage from './components/DashboardPage';
@@ -15,20 +13,29 @@ import VolunteerList from './components/VolunteerList';
 import AssignmentsPage from './components/AssignmentsPage';
 import ReportPage from './components/ReportPage';
 import AIAgentPage from './components/AIAgentPage';
+import FieldIntelligencePage from './components/FieldIntelligencePage';
 import AnalyticsPage from './components/AnalyticsPage';
 import UserManualPage from './components/UserManualPage';
 import PredictiveIntelligencePage from './components/PredictiveIntelligencePage';
 import { createTranslator, DEFAULT_LANG } from './i18n';
 import AuthPage from './components/AuthPage';
 import ChatbotPopup from './components/ChatbotPopup';
+import LiveVoiceCopilot from './components/LiveVoiceCopilot';
 import ProofDialog from './components/ProofDialog';
+import IntroVideoSplash from './components/IntroVideoSplash';
+import { computeDashboardStats, computeImpactMetrics, filterIncidents, resolveApiBaseUrl } from './utils/triage';
+import {
+  auth,
+  isFirebaseReady,
+  signInWithGooglePopup,
+  signOutFirebase,
+  syncIncidentToFirestore,
+  upsertUserProfileInFirestore,
+} from './lib/firebase';
 
-const apiHost = typeof window !== 'undefined' ? window.location.hostname : 'localhost';
-const apiBaseUrl = import.meta.env.VITE_API_BASE_URL || `http://${apiHost}:8000`;
+const apiBaseUrl = resolveApiBaseUrl(import.meta.env.VITE_API_BASE_URL);
 const api = axios.create({ baseURL: apiBaseUrl, timeout: 20000 });
 
-// Real device location if the user allows it; otherwise none, and the server marks the report
-// as "location approximate" instead of inventing coordinates.
 const getBrowserLocation = () =>
   new Promise((resolve) => {
     if (typeof navigator === 'undefined' || !navigator.geolocation) return resolve({});
@@ -56,12 +63,15 @@ const TAB_ACCESS = {
   assignments: ['admin', 'operator'],
   report: ['admin', 'operator'],
   agent: ['admin', 'operator'],
+  intelligence: ['admin', 'operator', 'viewer'],
 };
 
 function App() {
   const [showLanding, setShowLanding] = useState(true);
+  const [introDone, setIntroDone] = useState(false);
   const [activeTab, setActiveTab] = useState('dashboard');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [language, setLanguage] = useState(DEFAULT_LANG);
   const [authToken, setAuthToken] = useState(localStorage.getItem('auth_token') || '');
   const [authRole, setAuthRole] = useState(localStorage.getItem('auth_role') || '');
@@ -103,17 +113,35 @@ function App() {
     }
   });
   const [chatbotOpen, setChatbotOpen] = useState(false);
+  const [voiceOpen, setVoiceOpen] = useState(false);
   const [proofTaskId, setProofTaskId] = useState(null);
   const [agentResult, setAgentResult] = useState(null);
+  const [firebaseUser, setFirebaseUser] = useState(null);
+  const [mapsApiKey, setMapsApiKey] = useState((import.meta.env.VITE_GOOGLE_MAPS_API_KEY || '').trim());
+  const [mapsQuotaExceeded, setMapsQuotaExceeded] = useState(() => Boolean(window.__gmpQuotaExceeded));
+  const [selectedReportPlace, setSelectedReportPlace] = useState(null);
+  const [intelIncident, setIntelIncident] = useState(null);
 
-  const normalizeStatus = (status) => String(status || '').toLowerCase().replace('_', '-');
   const t = useMemo(() => createTranslator(language), [language]);
   const currentRole = currentUser?.role || authRole || 'viewer';
   const canOperate = currentRole === 'admin' || currentRole === 'operator';
   const canAccessTab = (tab) => (TAB_ACCESS[tab] || []).includes(currentRole);
   const getRoleLabel = (role) => ROLE_LABELS[role] || role || 'Viewer';
-  // Fall back to the dashboard if the current role can't see the selected tab.
   const visibleTab = canAccessTab(activeTab) ? activeTab : 'dashboard';
+
+  const tabLabels = {
+    dashboard: t('dashboard'),
+    incidents: t('incidents'),
+    map: t('map_view'),
+    volunteers: t('volunteers'),
+    assignments: t('assignments'),
+    predictive: t('predictive_intelligence'),
+    report: t('report_incident'),
+    agent: t('ai_field_agent'),
+    intelligence: 'Field Intelligence',
+    analytics: t('analytics'),
+    manual: t('user_manual'),
+  };
 
   const notify = (message, type = 'success') => {
     if (type === 'success') {
@@ -155,7 +183,6 @@ function App() {
         api.get('/incidents'),
         api.get('/risk-zones'),
         api.get('/stats'),
-        // Volunteer locations, tasks and dispatch numbers are coordinator-only on the server.
         operator ? api.get('/volunteers') : Promise.resolve({ data: [] }),
         operator ? api.get('/tasks') : Promise.resolve({ data: [] }),
         operator ? api.get('/dispatch/stats') : Promise.resolve({ data: null }),
@@ -174,7 +201,7 @@ function App() {
         setCurrentUser(null);
         setAuthRole('');
       }
-      console.error("Fetch Error:", err);
+      console.error('Fetch Error:', err);
     }
   };
 
@@ -201,8 +228,6 @@ function App() {
     }
   };
 
-  // Effects call the latest versions of these functions through a ref, so the
-  // 10 s poll and the "online" listener never run a stale closure.
   const latest = useRef({});
   useEffect(() => {
     latest.current = { fetchCurrentUser, fetchData, flushOfflineReports };
@@ -225,12 +250,37 @@ function App() {
   }, [authToken]);
 
   useEffect(() => {
+    const onQuotaExceeded = () => setMapsQuotaExceeded(true);
+    window.addEventListener('gmp-quota-exceeded', onQuotaExceeded);
+    return () => window.removeEventListener('gmp-quota-exceeded', onQuotaExceeded);
+  }, []);
+
+  useEffect(() => {
+    if (mapsApiKey) return;
+    api
+      .get('/api/config/public')
+      .then((res) => {
+        if (res?.data?.mapsApiKey) {
+          setMapsApiKey(String(res.data.mapsApiKey).trim());
+        }
+      })
+      .catch(() => {});
+  }, [mapsApiKey]);
+
+  useEffect(() => {
+    if (!auth || !isFirebaseReady()) return undefined;
+    const unsub = onAuthStateChanged(auth, (fbUser) => {
+      setFirebaseUser(fbUser || null);
+    });
+    return () => unsub();
+  }, []);
+
+  useEffect(() => {
     if (!authToken) return;
     const onOnline = () => latest.current.flushOfflineReports();
     window.addEventListener('online', onOnline);
     return () => window.removeEventListener('online', onOnline);
   }, [authToken]);
-
 
   const handleLogin = async () => {
     setAuthLoading(true);
@@ -255,65 +305,59 @@ function App() {
     }
   };
 
+  const handleGoogleLogin = async () => {
+    setAuthLoading(true);
+    setAuthError('');
+    try {
+      const { user: fbUser, idToken } = await signInWithGooglePopup();
+      const res = await api.post('/auth/firebase', { id_token: idToken });
+      const nextToken = res.data.access_token;
+      const nextUser = res.data.user;
+      api.defaults.headers.common.Authorization = `Bearer ${nextToken}`;
+      localStorage.setItem('auth_token', nextToken);
+      localStorage.setItem('auth_role', nextUser?.role || '');
+      setAuthToken(nextToken);
+      setCurrentUser(nextUser);
+      setAuthRole(nextUser?.role || '');
+      setShowLanding(false);
+      setActiveTab('dashboard');
+      await upsertUserProfileInFirestore(fbUser, nextUser?.role || 'viewer').catch(() => {});
+      await fetchData();
+    } catch (err) {
+      setAuthError(err?.response?.data?.detail || err?.message || 'Google sign-in failed');
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
   const handleLogout = () => {
     setAuthToken('');
     setCurrentUser(null);
     setAuthRole('');
+    setVoiceOpen(false);
+    signOutFirebase().catch(() => {});
     setShowLanding(false);
   };
 
-  const stats = useMemo(() => {
-    const totalIncidents = incidents.length;
-    const activeVolunteers = volunteers.length;
-    const resolved = incidents.filter((item) => normalizeStatus(item.status) === 'resolved').length;
-    const inProgress = incidents.filter((item) => normalizeStatus(item.status) === 'in-progress' || normalizeStatus(item.status) === 'assigned').length;
-    return { totalIncidents, activeVolunteers, resolved, inProgress };
-  }, [incidents, volunteers]);
-
-  // Every number here is counted from stored records. Nothing is estimated or hardcoded.
-  const impactMetrics = useMemo(() => {
-    const resolvedItems = incidents.filter((item) => normalizeStatus(item.status) === 'resolved');
-    const urgentItems = incidents.filter(
-      (item) => !['resolved', 'cancelled'].includes(normalizeStatus(item.status)) && Number(item.severity || 0) >= 8
-    );
-    const areasCovered = new Set(
-      incidents
-        .filter((item) => !item.location_approx)
-        .map((item) => `${Number(item.latitude || 0).toFixed(2)},${Number(item.longitude || 0).toFixed(2)}`)
-    ).size;
-    const resolutionRate = incidents.length ? Math.round((resolvedItems.length / incidents.length) * 100) : 0;
-    return {
-      peopleReached: serverStats?.people_reached_reported ?? 0,
-      requestsResolved: resolvedItems.length,
-      areasCovered,
-      pendingUrgentRequests: urgentItems.length,
-      resolutionRate,
-      medianResolutionHours: serverStats?.median_resolution_hours ?? null,
-      completedTasks: serverStats?.completed_tasks ?? 0,
-      byChannel: serverStats?.by_channel || {},
-    };
-  }, [incidents, serverStats]);
-
-  const filteredIncidents = useMemo(() => {
-    return incidents.filter((item) => {
-      const query = incidentSearch.trim().toLowerCase();
-      const severity = Number(item.severity || 0);
-      const severityLabel = severity >= 8 ? 'critical' : severity >= 5 ? 'high' : severity >= 3 ? 'medium' : 'low';
-      const status = normalizeStatus(item.status);
-      const matchesSearch = !query || String(item.type || '').toLowerCase().includes(query) || String(item.description || '').toLowerCase().includes(query);
-      const matchesStatus = incidentStatusFilter === 'all' || status === incidentStatusFilter.replace('_', '-');
-      const matchesSeverity = incidentSeverityFilter === 'all' || severityLabel === incidentSeverityFilter;
-      return matchesSearch && matchesStatus && matchesSeverity;
-    });
-  }, [incidents, incidentSearch, incidentStatusFilter, incidentSeverityFilter]);
+  const stats = useMemo(() => computeDashboardStats(incidents, volunteers), [incidents, volunteers]);
+  const impactMetrics = useMemo(() => computeImpactMetrics(incidents, serverStats), [incidents, serverStats]);
+  const filteredIncidents = useMemo(
+    () =>
+      filterIncidents(incidents, {
+        search: incidentSearch,
+        status: incidentStatusFilter,
+        severity: incidentSeverityFilter,
+      }),
+    [incidents, incidentSearch, incidentStatusFilter, incidentSeverityFilter]
+  );
 
   const refreshAll = async () => {
     setIsRefreshing(true);
     try {
       await fetchData();
-        notify('Community data sync complete');
+      notify('Community data synced');
     } catch {
-      notify('Sync Protocol Fault', 'error');
+      notify('Sync failed', 'error');
     } finally {
       setIsRefreshing(false);
     }
@@ -327,20 +371,38 @@ function App() {
         notify('Only coordinators and admins can submit community needs.', 'error');
         return;
       }
+      const coords = selectedReportPlace
+        ? { latitude: selectedReportPlace.latitude, longitude: selectedReportPlace.longitude }
+        : await getBrowserLocation();
+      const landmarkHint = selectedReportPlace
+        ? ` Landmark: ${selectedReportPlace.name || selectedReportPlace.address}.`
+        : '';
       const payload = {
-        text: `${reportTitle}. ${reportDescription}. Category: ${reportCategory}. Severity: ${reportSeverity}`,
-        ...(await getBrowserLocation()),
+        text: `${reportTitle}. ${reportDescription}.${landmarkHint} Category: ${reportCategory}. Severity: ${reportSeverity}`,
+        ...coords,
       };
       if (!navigator.onLine) {
         enqueueOfflineReport(payload);
-        notify('No internet. Report queued for sync.', 'error');
+        notify('Offline: report queued for sync.', 'error');
       } else {
-        await api.post('/report', payload);
+        const res = await api.post('/report', payload);
+        if (firebaseUser?.emailVerified) {
+          syncIncidentToFirestore({
+            id: res.data.incident_id,
+            ...res.data,
+            description: payload.text,
+            latitude: coords.latitude ?? 19.076,
+            longitude: coords.longitude ?? 72.8777,
+            location_approx: !coords.latitude,
+            channel: 'web',
+          }).catch(() => {});
+        }
       }
       setReportTitle('');
       setReportDescription('');
+      setSelectedReportPlace(null);
       await fetchData();
-      notify('Community need submitted successfully');
+      notify('Community need submitted');
     } catch {
       notify('Unable to submit community need', 'error');
     } finally {
@@ -356,15 +418,27 @@ function App() {
         notify('Only coordinators and admins can run AI intake.', 'error');
         return;
       }
+      const coords = await getBrowserLocation();
       const payload = {
         text: fieldReport,
-        ...(await getBrowserLocation()),
+        ...coords,
       };
       if (!navigator.onLine) {
         enqueueOfflineReport(payload);
-        notify('No internet. Agent report queued.', 'error');
+        notify('Offline: report queued for sync.', 'error');
       } else {
-        await api.post('/report', payload);
+        const res = await api.post('/report', payload);
+        if (firebaseUser?.emailVerified) {
+          syncIncidentToFirestore({
+            id: res.data.incident_id,
+            ...res.data,
+            description: fieldReport,
+            latitude: coords.latitude ?? 19.076,
+            longitude: coords.longitude ?? 72.8777,
+            location_approx: !coords.latitude,
+            channel: 'web',
+          }).catch(() => {});
+        }
       }
       setFieldReport('');
       await fetchData();
@@ -372,7 +446,7 @@ function App() {
       notify('AI intake processed');
     } catch (error) {
       setAgentResult({ ok: false, text: error?.response?.data?.detail || 'Unable to process AI report.' });
-      notify('AI Logic Integrity Fault', 'error');
+      notify('AI intake failed', 'error');
     } finally {
       setIsAgentRunning(false);
     }
@@ -397,11 +471,10 @@ function App() {
       await fetchData();
       notify('Volunteer task created');
     } catch (error) {
-      notify(error?.response?.data?.detail || 'Assignment Integrity Fault', 'error');
+      notify(error?.response?.data?.detail || 'Could not create assignment', 'error');
     }
   };
 
-  // The CSV endpoint needs the bearer token, so fetch it as a blob instead of a plain link.
   const exportRequestsCsv = async () => {
     try {
       const res = await api.get('/metrics/requests.csv', { responseType: 'blob' });
@@ -416,7 +489,6 @@ function App() {
     }
   };
 
-  // Returns an error message for the editor, or null on success.
   const saveVolunteerWhatsApp = async (volunteerId, number) => {
     try {
       await api.put(`/volunteers/${volunteerId}/whatsapp`, { whatsapp: number || null });
@@ -438,7 +510,6 @@ function App() {
     setProofTaskId(taskId);
   };
 
-  // Returns an error message for the dialog, or null on success.
   const submitTaskProof = async ({ file, notes }) => {
     try {
       const form = new FormData();
@@ -467,14 +538,24 @@ function App() {
       }
       await api.patch(`/incidents/${incidentId}/status`, { status });
       await fetchData();
-      notify(`Request status updated: ${status}`);
+      notify(`Request #${incidentId} updated to ${status.replace('_', ' ')}`);
     } catch {
-      notify('Status Update Protocol Fault', 'error');
+      notify('Status update failed', 'error');
     }
   };
 
   if (showLanding) {
-    return <ImpactFlowLanding onEnter={() => setShowLanding(false)} />;
+    return (
+      <>
+        <IntroVideoSplash visible={!introDone} onComplete={() => setIntroDone(true)} />
+        <ImpactFlowLanding
+          onEnter={() => {
+            setIntroDone(true);
+            setShowLanding(false);
+          }}
+        />
+      </>
+    );
   }
 
   if (!authToken || !currentUser) {
@@ -485,6 +566,8 @@ function App() {
         setEmail={setEmail}
         setPassword={setPassword}
         onLogin={handleLogin}
+        onGoogleLogin={isFirebaseReady() ? handleGoogleLogin : null}
+        onBackToLanding={() => setShowLanding(true)}
         loading={authLoading}
         error={authError}
       />
@@ -492,7 +575,7 @@ function App() {
   }
 
   return (
-    <div className="min-h-screen text-slate-100 flex font-sans bg-[#070b1f]" dir={language === 'AR' ? 'rtl' : 'ltr'}>
+    <div className="min-h-screen bg-[#eef1f5] text-[#1b2430] flex font-sans" dir={language === 'AR' ? 'rtl' : 'ltr'}>
       <Sidebar
         activeTab={visibleTab}
         setActiveTab={setActiveTab}
@@ -502,49 +585,99 @@ function App() {
         currentUserRole={currentRole}
         collapsed={sidebarCollapsed}
         onToggleCollapse={() => setSidebarCollapsed((v) => !v)}
+        mobileOpen={mobileMenuOpen}
+        onCloseMobile={() => setMobileMenuOpen(false)}
       />
 
-      <main className={`flex-1 ${sidebarCollapsed ? 'ml-20' : 'ml-64'} min-h-screen relative transition-all duration-200`}>
-        {/* Utility row */}
-        <div className="h-14 bg-slate-900/75 backdrop-blur-xl border-b border-slate-700 flex items-center justify-between px-6 sticky top-0 z-10">
-          <div className="flex items-center gap-4">
-            <div className="hidden lg:flex items-center gap-2 text-[11px] text-slate-200 bg-slate-800/80 px-3 py-1.5 rounded-full border border-slate-600">
-              <ShieldCheck size={13} className="text-emerald-600" />
-              <span className="font-semibold">Focus: Community support coordination and resource allocation</span>
+      <main className={`flex-1 min-w-0 ${sidebarCollapsed ? 'md:ml-[72px]' : 'md:ml-60'} min-h-screen relative transition-all duration-150`}>
+        {mapsQuotaExceeded && (
+          <div className="bg-amber-50 border-b border-amber-200 px-4 lg:px-8 py-2 text-xs text-amber-900 font-medium">
+            Map &amp; location services paused — Demo API key quota exceeded or restricted. Core dispatch and intake workflows remain available.
+          </div>
+        )}
+        {/* Crisp single-row workspace utility bar */}
+        <header className="h-14 bg-white/90 backdrop-blur-md border-b border-zinc-200 flex items-center justify-between gap-3 px-4 lg:px-8 sticky top-0 z-20">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(true)}
+              aria-label="Open navigation menu"
+              className="md:hidden h-8 w-8 rounded-lg border border-zinc-200 bg-white text-zinc-700 flex items-center justify-center shrink-0"
+            >
+              <Menu size={16} />
+            </button>
+            <div className="flex items-center gap-2 text-xs text-zinc-500 min-w-0">
+              <span className="hidden sm:inline">Console</span>
+              <span className="hidden sm:inline text-zinc-300">/</span>
+              <span className="font-medium text-zinc-900 truncate">{tabLabels[visibleTab] || 'Dashboard'}</span>
             </div>
             {pendingReports.length > 0 && (
-              <span className="text-[11px] font-semibold text-amber-200 bg-amber-500/20 px-3 py-1 rounded-full border border-amber-400/40">
+              <span className="text-[11px] font-medium text-amber-800 bg-amber-50 px-2.5 py-0.5 rounded border border-amber-200 whitespace-nowrap">
                 {pendingReports.length} queued offline
               </span>
             )}
-            {successMessage && <span className="text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-3 py-1 rounded-full border border-emerald-100">{successMessage}</span>}
-            {errorMessage && <span className="text-[11px] font-semibold text-rose-700 bg-rose-50 px-3 py-1 rounded-full border border-rose-100">{errorMessage}</span>}
+            {successMessage && (
+              <span role="status" className="hidden sm:inline-block text-xs font-medium text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded border border-emerald-200 truncate">
+                {successMessage}
+              </span>
+            )}
+            {errorMessage && (
+              <span role="alert" className="hidden sm:inline-block text-xs font-medium text-red-700 bg-red-50 px-2.5 py-1 rounded border border-red-200 truncate">
+                {errorMessage}
+              </span>
+            )}
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5 shrink-0">
+            {canOperate && (
+              <button
+                type="button"
+                onClick={() => setVoiceOpen(true)}
+                className="btn-green h-8 px-3 text-xs"
+              >
+                <Mic size={13} />
+                <span className="hidden sm:inline">Voice Copilot</span>
+              </button>
+            )}
             <button
+              type="button"
               onClick={async () => {
                 await refreshAll();
                 await flushOfflineReports();
               }}
               disabled={isRefreshing}
-              className="h-9 px-4 rounded-lg border border-slate-600 bg-slate-800 text-xs font-semibold text-slate-200 flex items-center gap-2 hover:bg-slate-700 disabled:opacity-50"
+              className="btn-outline h-8 px-3 text-xs"
             >
-              <RefreshCw size={14} className={isRefreshing ? 'animate-spin' : ''} />
-              {t('sync_telemetry')}
+              <RefreshCw size={13} className={isRefreshing ? 'animate-spin' : ''} />
+              <span className="hidden sm:inline">{t('sync_telemetry')}</span>
             </button>
-            <div className="text-right">
-              <p className="text-[12px] font-semibold text-slate-100 leading-none">{currentUser?.full_name || currentUser?.email}</p>
-              <p className="text-[10px] font-semibold text-slate-400 uppercase mt-0.5">{getRoleLabel(currentRole)}</p>
+            <div className="hidden sm:block text-right pl-2 border-l border-zinc-200">
+              <p className="text-xs font-medium text-zinc-900 leading-none">{currentUser?.full_name || currentUser?.email}</p>
+              <p className="text-[11px] text-zinc-500 mt-0.5">{getRoleLabel(currentRole)}</p>
             </div>
-            <button onClick={handleLogout} className="h-9 px-3 rounded-lg border border-slate-600 bg-slate-800 text-[11px] font-semibold text-slate-200 hover:bg-slate-700">
-              Logout
+            <button type="button" onClick={handleLogout} className="btn-outline h-8 px-3 text-xs">
+              Sign out
             </button>
           </div>
-        </div>
+        </header>
 
-        <div className="pb-20">
-          {visibleTab === 'dashboard' && <DashboardPage incidents={incidents} volunteers={volunteers} stats={stats} t={t} impactMetrics={impactMetrics} />}
+        <Motion.div
+          key={visibleTab}
+          initial={{ opacity: 0.01, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+          className="pb-20"
+        >
+          {visibleTab === 'dashboard' && (
+            <DashboardPage
+              incidents={incidents}
+              volunteers={volunteers}
+              stats={stats}
+              t={t}
+              impactMetrics={impactMetrics}
+              onNavigateTab={setActiveTab}
+            />
+          )}
           {visibleTab === 'predictive' && <PredictiveIntelligencePage incidents={incidents} riskZones={riskZones} />}
           {visibleTab === 'incidents' && (
             <IncidentsPage
@@ -561,68 +694,96 @@ function App() {
             />
           )}
           {visibleTab === 'map' && (
-             <div className="p-8 mt-10 space-y-6">
-                <div className="mb-8">
-                  <h1 className="text-4xl font-bold text-slate-100 tracking-tight">{t('map_view')}</h1>
-                  <p className="text-slate-300 font-medium mt-1">{incidents.length} active community need markers</p>
+            <div className="p-6 lg:p-8 max-w-[1320px] space-y-6">
+              <div>
+                <h1 className="font-display text-2xl sm:text-3xl font-bold text-zinc-900 tracking-tight">{t('map_view')}</h1>
+                <p className="text-sm text-zinc-600 mt-1 tabular-nums">
+                  {incidents.length} active community need markers · {volunteers.length} field volunteers
+                </p>
+              </div>
+              <div className="h-[580px]">
+                <MapView
+                  incidents={incidents}
+                  riskZones={riskZones}
+                  volunteers={volunteers}
+                  mapsApiKey={mapsApiKey}
+                  mapsQuotaExceeded={mapsQuotaExceeded}
+                  onInspectFacilities={(inc) => {
+                    setIntelIncident(inc);
+                    setActiveTab('intelligence');
+                  }}
+                />
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div className="saas-card">
+                  <p className="text-xs font-medium text-zinc-500">Community need markers</p>
+                  <p className="text-2xl font-bold font-display text-zinc-900 mt-1.5 tabular-nums">{incidents.length}</p>
                 </div>
-                <div className="rounded-2xl overflow-hidden border border-slate-700 shadow-xl h-[580px] bg-slate-900/50 relative">
-                   <MapView incidents={incidents} riskZones={riskZones} />
+                <div className="saas-card">
+                  <p className="text-xs font-medium text-zinc-500">Predicted risk zones</p>
+                  <p className="text-2xl font-bold font-display text-[#ea4e35] mt-1.5 tabular-nums">{riskZones.length}</p>
                 </div>
-                <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-                  <div className="bg-slate-900/70 border border-slate-700 rounded-xl p-4">
-                    <p className="text-xs text-slate-400 uppercase tracking-wider">Community Need Markers</p>
-                    <p className="text-2xl font-semibold text-white mt-2">{incidents.length}</p>
-                  </div>
-                  <div className="bg-slate-900/70 border border-slate-700 rounded-xl p-4">
-                    <p className="text-xs text-slate-400 uppercase tracking-wider">Predicted Risk Zones</p>
-                    <p className="text-2xl font-semibold text-violet-300 mt-2">{riskZones.length}</p>
-                  </div>
-                  <div className="bg-slate-900/70 border border-slate-700 rounded-xl p-4">
-                    <p className="text-xs text-slate-400 uppercase tracking-wider">Urgent Requests</p>
-                    <p className="text-2xl font-semibold text-rose-300 mt-2">{incidents.filter((inc) => Number(inc.severity || 0) >= 8).length}</p>
+                <div className="saas-card">
+                  <p className="text-xs font-medium text-zinc-500">Urgent requests (8–10)</p>
+                  <p className="text-2xl font-bold font-display text-red-700 mt-1.5 tabular-nums">
+                    {incidents.filter((inc) => Number(inc.severity || 0) >= 8).length}
+                  </p>
+                </div>
+              </div>
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <div className="saas-panel p-5">
+                  <h2 className="text-sm font-semibold text-zinc-900 mb-3">Top risk zones</h2>
+                  <div className="divide-y divide-zinc-100">
+                    {riskZones.length === 0 && (
+                      <p className="text-xs text-zinc-500 py-2">No risk hotspots computed yet.</p>
+                    )}
+                    {riskZones.slice(0, 4).map((zone, idx) => (
+                      <div key={`map-zone-${idx}`} className="py-2.5 flex items-center justify-between text-xs">
+                        <span className="font-medium text-zinc-800">
+                          Zone {idx + 1} · <span className="font-mono text-zinc-500">{zone.latitude}, {zone.longitude}</span>
+                        </span>
+                        <span className="font-mono font-semibold text-[#ea4e35] tabular-nums">Risk {zone.risk_score}</span>
+                      </div>
+                    ))}
                   </div>
                 </div>
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                  <div className="bg-slate-900/70 border border-slate-700 rounded-xl p-4">
-                    <h3 className="text-sm font-semibold text-slate-100 mb-3">Top Risk Zones</h3>
-                    <div className="space-y-2">
-                      {riskZones.slice(0, 3).map((zone, idx) => (
-                        <div key={`map-zone-${idx}`} className="text-xs text-slate-300 border border-slate-700 rounded-lg p-2 bg-slate-800/50">
-                          Zone {idx + 1} • Risk {zone.risk_score} • {zone.latitude}, {zone.longitude}
+                <div className="saas-panel p-5">
+                  <h2 className="text-sm font-semibold text-zinc-900 mb-3">Latest community need updates</h2>
+                  <div className="divide-y divide-zinc-100">
+                    {incidents.length === 0 && (
+                      <p className="text-xs text-zinc-500 py-2">No recent incident updates.</p>
+                    )}
+                    {[...incidents]
+                      .sort((a, b) => new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime())
+                      .slice(0, 4)
+                      .map((incident) => (
+                        <div key={`map-feed-${incident.id}`} className="py-2.5 flex items-center justify-between text-xs">
+                          <span className="text-zinc-800 capitalize">
+                            <span className="font-mono font-semibold text-zinc-900">#{incident.id}</span> · {incident.type}
+                          </span>
+                          <span className="text-zinc-500 capitalize tabular-nums">
+                            Urgency {incident.severity} · {String(incident.status || '').replace('_', ' ')}
+                          </span>
                         </div>
                       ))}
-                    </div>
-                  </div>
-                  <div className="bg-slate-900/70 border border-slate-700 rounded-xl p-4">
-                    <h3 className="text-sm font-semibold text-slate-100 mb-3">Latest Community Need Updates</h3>
-                    <div className="space-y-2">
-                      {[...incidents]
-                        .sort((a, b) => new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime())
-                        .slice(0, 3)
-                        .map((incident) => (
-                          <div key={`map-feed-${incident.id}`} className="text-xs text-slate-300 border border-slate-700 rounded-lg p-2 bg-slate-800/50">
-                            #{incident.id} {incident.type} • urgency {incident.severity} • {String(incident.status || '').replace('_', ' ')}
-                          </div>
-                        ))}
-                    </div>
                   </div>
                 </div>
-             </div>
+              </div>
+            </div>
           )}
           {visibleTab === 'volunteers' && (
-             <div className="p-8 mt-10">
-                <div className="mb-8">
-                  <h1 className="text-4xl font-bold text-slate-100 tracking-tight">{t('volunteers')}</h1>
-                  <p className="text-slate-300 font-medium mt-1">{volunteers.length} active volunteers on the network</p>
-                </div>
-                <VolunteerList volunteers={volunteers} tasks={tasks} dispatchStats={dispatchStats} onSaveWhatsApp={saveVolunteerWhatsApp} />
-             </div>
+            <div className="p-6 lg:p-8 max-w-[1320px]">
+              <div className="mb-7">
+                <h1 className="font-display text-2xl sm:text-3xl font-bold text-zinc-900 tracking-tight">{t('volunteers')}</h1>
+                <p className="text-sm text-zinc-600 mt-1 tabular-nums">{volunteers.length} registered volunteers on the network</p>
+              </div>
+              <VolunteerList volunteers={volunteers} tasks={tasks} dispatchStats={dispatchStats} onSaveWhatsApp={saveVolunteerWhatsApp} />
+            </div>
           )}
           {visibleTab === 'assignments' && canOperate && (
-            <AssignmentsPage 
-              incidents={incidents} 
-              volunteers={volunteers} 
+            <AssignmentsPage
+              incidents={incidents}
+              volunteers={volunteers}
               tasks={tasks}
               assignIncidentId={assignIncidentId}
               setAssignIncidentId={setAssignIncidentId}
@@ -639,6 +800,10 @@ function App() {
               reportDescription={reportDescription}
               reportCategory={reportCategory}
               reportSeverity={reportSeverity}
+              selectedPlace={selectedReportPlace}
+              setSelectedPlace={setSelectedReportPlace}
+              mapsApiKey={mapsApiKey}
+              mapsQuotaExceeded={mapsQuotaExceeded}
               isSubmitting={isSubmitting}
               setReportTitle={setReportTitle}
               setReportDescription={setReportDescription}
@@ -655,17 +820,40 @@ function App() {
               isAgentRunning={isAgentRunning}
               onRunAgent={runFieldAgent}
               agentResult={agentResult}
+              onOpenVoice={() => setVoiceOpen(true)}
+            />
+          )}
+          {visibleTab === 'intelligence' && (
+            <FieldIntelligencePage
+              key={intelIncident?.id || 'default'}
+              api={api}
+              incidents={incidents}
+              initialIncident={intelIncident}
+              firebaseUser={firebaseUser}
             />
           )}
           {visibleTab === 'analytics' && (
             <AnalyticsPage impactMetrics={impactMetrics} pilotMetrics={pilotMetrics} onExportCsv={canOperate ? exportRequestsCsv : null} />
           )}
           {visibleTab === 'manual' && <UserManualPage />}
-        </div>
+        </Motion.div>
       </main>
 
       {canOperate && (
         <ChatbotPopup open={chatbotOpen} onToggle={() => setChatbotOpen((v) => !v)} onIncidentLogged={fetchData} />
+      )}
+
+      {canOperate && (
+        <LiveVoiceCopilot
+          open={voiceOpen}
+          onClose={() => setVoiceOpen(false)}
+          authToken={authToken}
+          onSendTranscriptToIntake={(text) => {
+            setFieldReport(text);
+            setVoiceOpen(false);
+            setActiveTab('agent');
+          }}
+        />
       )}
 
       {proofTaskId !== null && (

@@ -1,16 +1,7 @@
 import React, { useMemo, useState } from 'react';
-import { 
-  Search, 
-  Plus,
-  MapPin, 
-  Calendar, 
-  User, 
-  CheckCircle2, 
-  Clock,
-  AlertCircle
-} from 'lucide-react';
+import { Calendar, CheckCircle2, Clock, MapPin, Plus, Search, User } from 'lucide-react';
+import { normalizeStatus } from '../utils/triage';
 
-const normalizeStatus = (status) => String(status || '').toLowerCase().replace('_', '-');
 const CLOSED = { done: 'completed', declined: 'declined', expired: 'no reply', cancelled: 'cancelled' };
 
 const AssignmentsPage = ({
@@ -28,25 +19,19 @@ const AssignmentsPage = ({
   const [statusFilter, setStatusFilter] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
 
-  const incidentById = useMemo(
-    () => new Map(incidents.map((item) => [item.id, item])),
-    [incidents]
-  );
-  const volunteerById = useMemo(
-    () => new Map(volunteers.map((item) => [item.id, item])),
-    [volunteers]
-  );
+  const incidentById = useMemo(() => new Map(incidents.map((item) => [item.id, item])), [incidents]);
+  const volunteerById = useMemo(() => new Map(volunteers.map((item) => [item.id, item])), [volunteers]);
 
   const enrichedAssignments = useMemo(() => {
     return tasks
       .map((task) => {
         const incident = incidentById.get(task.incident_id);
         const volunteer = volunteerById.get(task.volunteer_id);
-        // Closed tasks show how they ended; open WhatsApp offers show that we're waiting on the volunteer.
-
         const status = task.completed_at
           ? CLOSED[task.state] || 'completed'
-          : task.state === 'offered' ? 'awaiting reply' : normalizeStatus(incident?.status || 'assigned');
+          : task.state === 'offered'
+          ? 'awaiting reply'
+          : normalizeStatus(incident?.status || 'assigned');
         return {
           id: task.id,
           task,
@@ -74,34 +59,41 @@ const AssignmentsPage = ({
   }, [enrichedAssignments, searchQuery, statusFilter]);
 
   const assignableIncidents = incidents.filter((item) => normalizeStatus(item.status) !== 'resolved');
-  const busyVolunteerIds = new Set(
-    tasks.filter((item) => !item.completed_at).map((item) => item.volunteer_id)
-  );
+  const busyVolunteerIds = new Set(tasks.filter((item) => !item.completed_at).map((item) => item.volunteer_id));
   const availableVolunteers = volunteers.filter((item) => !busyVolunteerIds.has(item.id));
 
   const getStatusStyle = (status) => {
-    switch(status) {
-      case 'assigned': return 'bg-blue-50 text-blue-600 border-blue-100';
-      case 'in-progress': return 'bg-amber-50 text-amber-600 border-amber-100';
-      case 'completed': return 'bg-emerald-50 text-emerald-600 border-emerald-100';
-      case 'awaiting reply': return 'bg-sky-50 text-sky-700 border-sky-100';
-      case 'declined':
-      case 'no reply':
-      case 'cancelled': return 'bg-slate-100 text-slate-500 border-slate-200';
-      default: return 'bg-slate-50 text-slate-600 border-slate-100';
+    switch (status) {
+      case 'assigned':
+        return 'bg-sky-50 text-sky-700 border-sky-200';
+      case 'in-progress':
+        return 'bg-amber-50 text-amber-700 border-amber-200';
+      case 'completed':
+        return 'bg-emerald-50 text-emerald-700 border-emerald-200';
+      case 'awaiting reply':
+        return 'bg-orange-50 text-orange-700 border-orange-200';
+      default:
+        return 'bg-zinc-100 text-zinc-600 border-zinc-200';
     }
   };
 
   return (
-    <div className="p-8 mt-10">
-      <div className="bg-slate-900/70 rounded-xl border border-slate-700 p-5 mb-6">
-        <h3 className="text-lg font-bold text-slate-100">Create Active Task</h3>
-        <p className="text-sm text-slate-300 mt-1">Assign a volunteer to an active community need.</p>
+    <div className="p-6 lg:p-8 max-w-[1320px]">
+      <div className="mb-7">
+        <h1 className="font-display text-2xl sm:text-3xl font-bold text-zinc-900 tracking-tight">Active Tasks</h1>
+        <p className="text-sm text-zinc-600 mt-1 tabular-nums">{enrichedAssignments.length} total volunteer assignments</p>
+      </div>
+
+      {/* Create Task Card */}
+      <div className="saas-panel p-5 mb-6">
+        <h2 className="text-sm font-semibold text-zinc-900">Assign volunteer manually</h2>
+        <p className="text-xs text-zinc-500 mt-0.5">Pair an open community need with an available volunteer.</p>
         <div className="mt-4 grid grid-cols-1 md:grid-cols-3 gap-3">
           <select
+            aria-label="Select community need"
             value={assignIncidentId}
             onChange={(e) => setAssignIncidentId(e.target.value)}
-            className="h-11 bg-slate-800 border border-slate-700 rounded-lg px-3 text-sm text-slate-100 outline-none"
+            className="h-10 bg-white border border-zinc-200 rounded-lg px-3 text-xs font-medium text-zinc-900 outline-none focus:border-zinc-900"
           >
             <option value="">Select community need</option>
             {assignableIncidents.map((item) => (
@@ -111,9 +103,10 @@ const AssignmentsPage = ({
             ))}
           </select>
           <select
+            aria-label="Select volunteer"
             value={assignVolunteerId}
             onChange={(e) => setAssignVolunteerId(e.target.value)}
-            className="h-11 bg-slate-800 border border-slate-700 rounded-lg px-3 text-sm text-slate-100 outline-none"
+            className="h-10 bg-white border border-zinc-200 rounded-lg px-3 text-xs font-medium text-zinc-900 outline-none focus:border-zinc-900"
           >
             <option value="">Select volunteer</option>
             {availableVolunteers.map((item) => (
@@ -122,118 +115,115 @@ const AssignmentsPage = ({
               </option>
             ))}
           </select>
-          <button
-            onClick={onCreateAssignment}
-            className="h-11 rounded-lg bg-blue-600 text-white font-semibold hover:bg-blue-700 transition flex items-center justify-center gap-2"
-          >
-            <Plus size={16} />
-            Create Task
+          <button type="button" onClick={onCreateAssignment} className="btn-accent h-10 px-4 text-xs">
+            <Plus size={15} />
+            Create task
           </button>
         </div>
       </div>
 
-      <div className="flex items-center justify-between mb-8">
-        <div>
-          <h2 className="text-2xl font-bold text-slate-100">Active Tasks</h2>
-          <p className="text-sm text-slate-300 mt-1 font-medium">{enrichedAssignments.length} total tasks</p>
-        </div>
-        <div className="flex items-center gap-3">
-          <div className="relative">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
-            <input 
-              type="text" 
+      {/* Task list */}
+      <div className="saas-panel overflow-hidden">
+        <div className="p-4 border-b border-zinc-200 flex flex-wrap items-center justify-between gap-3 bg-zinc-50/60">
+          <div className="flex-1 min-w-[240px] relative">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" size={16} />
+            <input
+              aria-label="Search active tasks"
+              type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search active tasks..." 
-              className="bg-slate-800 border border-slate-700 rounded-lg py-2 pl-10 pr-4 text-sm text-slate-100 focus:ring-2 focus:ring-blue-500/40 transition-all outline-none"
+              placeholder="Search tasks, volunteers, or categories..."
+              className="w-full h-10 bg-white border border-zinc-200 rounded-lg pl-9 pr-3 text-sm text-zinc-900 focus:border-zinc-900 outline-none"
             />
           </div>
-          <select 
+          <select
+            aria-label="Filter tasks by status"
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
-            className="bg-slate-800 border border-slate-700 rounded-lg py-2 px-4 text-sm text-slate-100 focus:ring-2 focus:ring-blue-500/40 transition-all outline-none appearance-none cursor-pointer pr-10 relative"
+            className="h-10 bg-white border border-zinc-200 rounded-lg px-3 text-xs font-medium text-zinc-800 outline-none focus:border-zinc-900 cursor-pointer"
           >
-            <option value="all">All Status</option>
+            <option value="all">All statuses</option>
             <option value="assigned">Assigned</option>
-            <option value="in-progress">In Progress</option>
+            <option value="in-progress">In progress</option>
             <option value="awaiting reply">Awaiting reply</option>
             <option value="completed">Completed</option>
             <option value="declined">Declined</option>
             <option value="no reply">No reply</option>
           </select>
         </div>
-      </div>
 
-      <div className="grid grid-cols-1 gap-4">
-        {filtered.length === 0 && (
-          <div className="bg-slate-900/70 border border-slate-700 rounded-xl p-8 text-center text-slate-300">
-            <AlertCircle size={20} className="mx-auto mb-2" />
-            No active tasks match this filter.
+        {filtered.length === 0 ? (
+          <div className="py-16 px-6 text-center text-sm text-zinc-500">
+            No tasks match this filter.
           </div>
-        )}
-        {filtered.map(assignment => (
-          <div key={assignment.id} className="bg-slate-900/70 p-6 rounded-xl border border-slate-700 shadow-sm hover:shadow-md transition-all group flex items-center justify-between">
-            <div className="flex items-center gap-6">
-              <div className={`w-12 h-12 rounded-xl flex items-center justify-center ${getStatusStyle(assignment.status)}`}>
-                {assignment.status === 'completed' ? <CheckCircle2 size={24} /> : <Clock size={24} />}
-              </div>
-              
-              <div>
-                <h3 className="font-bold text-slate-100 text-lg group-hover:text-blue-300 transition-colors tracking-tight">{assignment.title}</h3>
-                <div className="flex items-center gap-4 mt-2">
-                  <div className="flex items-center gap-1.5 text-xs text-slate-300 font-medium">
-                    <User size={14} className="text-slate-400" />
-                    <span>{assignment.volunteer?.name || `Volunteer #${assignment.task.volunteer_id}`}</span>
+        ) : (
+          <div className="divide-y divide-zinc-200">
+            {filtered.map((assignment) => (
+              <div
+                key={assignment.id}
+                className="p-4 sm:px-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 hover:bg-zinc-50/70 transition-colors"
+              >
+                <div className="flex items-start gap-3.5 min-w-0">
+                  <div className={`w-9 h-9 rounded-lg border flex items-center justify-center shrink-0 ${getStatusStyle(assignment.status)}`}>
+                    {assignment.status === 'completed' ? <CheckCircle2 size={17} /> : <Clock size={17} />}
                   </div>
-                  <div className="flex items-center gap-1.5 text-xs text-slate-300 font-medium">
-                    <MapPin size={14} className="text-slate-400" />
-                    <span>
-                      {assignment.incident
-                        ? `${Number(assignment.incident.latitude).toFixed(3)}, ${Number(assignment.incident.longitude).toFixed(3)}`
-                        : 'Unknown'}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-1.5 text-xs text-slate-300 font-medium">
-                    <Calendar size={14} className="text-slate-400" />
-                    <span>{new Date(assignment.date).toLocaleString()}</span>
+                  <div className="min-w-0">
+                    <h3 className="font-semibold text-zinc-900 text-sm truncate">{assignment.title}</h3>
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-1 text-xs text-zinc-500">
+                      <span className="inline-flex items-center gap-1">
+                        <User size={12} />
+                        {assignment.volunteer?.name || `Volunteer #${assignment.task.volunteer_id}`}
+                      </span>
+                      <span className="inline-flex items-center gap-1 font-mono tabular-nums">
+                        <MapPin size={12} />
+                        {assignment.incident
+                          ? `${Number(assignment.incident.latitude).toFixed(3)}, ${Number(assignment.incident.longitude).toFixed(3)}`
+                          : 'Unknown'}
+                      </span>
+                      <span className="inline-flex items-center gap-1 font-mono tabular-nums">
+                        <Calendar size={12} />
+                        {new Date(assignment.date).toLocaleString()}
+                      </span>
+                    </div>
                   </div>
                 </div>
-              </div>
-            </div>
 
-            <div className="flex items-center gap-6">
-              <span className={`px-4 py-1.5 rounded-full text-[10px] font-bold uppercase tracking-wider border ${getStatusStyle(assignment.status)}`}>
-                {assignment.status}
-              </span>
-              <div className="flex items-center gap-2">
-                {!assignment.task.completed_at && (
-                  <>
-                    <button
-                      onClick={() => onStatusChange(assignment.incident?.id, 'in-progress')}
-                      disabled={!assignment.incident?.id}
-                      className="px-3 h-9 rounded-lg border border-amber-200 text-amber-700 bg-amber-50 text-xs font-semibold hover:bg-amber-100"
-                    >
-                      Start Task
-                    </button>
-                    <button
-                      onClick={() => onStatusChange(assignment.incident?.id, 'resolved')}
-                      disabled={!assignment.incident?.id}
-                      className="px-3 h-9 rounded-lg border border-emerald-200 text-emerald-700 bg-emerald-50 text-xs font-semibold hover:bg-emerald-100"
-                    >
-                      Mark Resolved
-                    </button>
-                    <button
-                      onClick={() => onSubmitProof?.(assignment.task.id)}
-                      className="px-3 h-9 rounded-lg border border-cyan-200 text-cyan-700 bg-cyan-50 text-xs font-semibold hover:bg-cyan-100"
-                    >
-                      Submit Proof
-                    </button>
-                  </>
-                )}
+                <div className="flex flex-wrap items-center gap-3 shrink-0">
+                  <span className={`px-2.5 py-1 rounded-md text-xs font-medium border capitalize ${getStatusStyle(assignment.status)}`}>
+                    {assignment.status}
+                  </span>
+                  {!assignment.task.completed_at && (
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => onStatusChange(assignment.incident?.id, 'in-progress')}
+                        disabled={!assignment.incident?.id}
+                        className="btn-outline h-8 px-2.5 text-xs"
+                      >
+                        Start task
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onStatusChange(assignment.incident?.id, 'resolved')}
+                        disabled={!assignment.incident?.id}
+                        className="btn-outline h-8 px-2.5 text-xs text-emerald-700 hover:bg-emerald-50 hover:border-emerald-200"
+                      >
+                        Mark resolved
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onSubmitProof?.(assignment.task.id)}
+                        className="btn-dark h-8 px-2.5 text-xs"
+                      >
+                        Submit proof
+                      </button>
+                    </div>
+                  )}
+                </div>
               </div>
-            </div>
+            ))}
           </div>
-        ))}
+        )}
       </div>
     </div>
   );

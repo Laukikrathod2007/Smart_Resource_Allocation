@@ -4,8 +4,6 @@ import { Camera, X } from 'lucide-react';
 const MAX_MB = 5;
 const ACCEPTED = ['image/jpeg', 'image/png', 'image/webp'];
 
-// Collects a photo and notes, then calls onSubmit({ file, notes }).
-// onSubmit resolves to null on success or an error message to show.
 export default function ProofDialog({ taskId, onCancel, onSubmit }) {
   const [file, setFile] = useState(null);
   const [preview, setPreview] = useState('');
@@ -13,7 +11,6 @@ export default function ProofDialog({ taskId, onCancel, onSubmit }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
-  // Release the preview object URL when the dialog closes.
   useEffect(() => () => preview && URL.revokeObjectURL(preview), [preview]);
 
   useEffect(() => {
@@ -26,10 +23,10 @@ export default function ProofDialog({ taskId, onCancel, onSubmit }) {
     const f = e.target.files?.[0];
     setError('');
     if (!f) return;
-    if (!ACCEPTED.includes(f.type)) return setError('Use a JPEG, PNG or WebP photo.');
+    if (!ACCEPTED.includes(f.type)) return setError('Use a JPEG, PNG, or WebP photo.');
     if (f.size > MAX_MB * 1024 * 1024) return setError(`Photo must be under ${MAX_MB} MB.`);
     setFile(f);
-    setPreview(URL.createObjectURL(f)); // previous URL is revoked by the effect cleanup
+    setPreview(URL.createObjectURL(f));
   };
 
   const submit = async (e) => {
@@ -43,44 +40,66 @@ export default function ProofDialog({ taskId, onCancel, onSubmit }) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="proof-title">
-      <form onSubmit={submit} className="w-full max-w-md rounded-2xl border border-slate-700 bg-slate-900 p-6 shadow-2xl">
+    <div
+      className="fixed inset-0 z-50 bg-zinc-950/45 backdrop-blur-xs flex items-center justify-center p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="proof-title"
+    >
+      <form onSubmit={submit} className="w-full max-w-md rounded-2xl border border-zinc-200 bg-white p-6 shadow-xl">
         <div className="flex items-center justify-between mb-4">
-          <h2 id="proof-title" className="text-lg font-semibold text-slate-100">Submit proof for task #{taskId}</h2>
-          <button type="button" onClick={onCancel} disabled={busy} className="h-8 w-8 rounded-lg bg-slate-800 flex items-center justify-center text-slate-300" aria-label="Close">
-            <X size={16} />
+          <h2 id="proof-title" className="font-display text-lg font-semibold text-zinc-900">
+            Submit proof · Task #{taskId}
+          </h2>
+          <button
+            type="button"
+            onClick={onCancel}
+            disabled={busy}
+            className="h-8 w-8 rounded-lg border border-zinc-200 bg-white hover:bg-zinc-100 flex items-center justify-center text-zinc-500"
+            aria-label="Close"
+          >
+            <X size={15} />
           </button>
         </div>
 
-        <label className="block rounded-xl border border-dashed border-slate-600 bg-slate-800/60 p-4 text-center cursor-pointer hover:border-slate-400">
+        <label className="block rounded-xl border border-dashed border-zinc-300 bg-zinc-50 p-5 text-center cursor-pointer hover:border-zinc-500 transition-colors">
           {preview ? (
             <img src={preview} alt="Proof preview" className="mx-auto max-h-48 rounded-lg object-contain" />
           ) : (
-            <span className="flex flex-col items-center gap-2 text-sm text-slate-300">
-              <Camera size={22} />
-              Take or choose a photo (JPEG, PNG, WebP, up to {MAX_MB} MB)
+            <span className="flex flex-col items-center gap-2 text-xs text-zinc-600">
+              <Camera size={22} className="text-zinc-500" />
+              <span>Take or choose a photo (JPEG, PNG, WebP · up to {MAX_MB} MB)</span>
             </span>
           )}
           <input type="file" accept={ACCEPTED.join(',')} capture="environment" onChange={pick} className="sr-only" />
         </label>
 
-        <label className="block mt-4 text-xs text-slate-400">
-          Completion notes
+        <div className="mt-4">
+          <label htmlFor="proof-notes" className="block text-xs font-medium text-zinc-700 mb-1.5">
+            Completion notes
+          </label>
           <textarea
+            id="proof-notes"
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
             maxLength={1000}
             rows={3}
-            className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-800 text-slate-100 p-3 text-sm outline-none"
-            placeholder="What was delivered or done, and for how many people"
+            className="w-full rounded-lg border border-zinc-200 bg-white text-zinc-900 p-3 text-sm outline-none focus:border-zinc-900"
+            placeholder="Describe what was delivered and how many people were assisted"
           />
-        </label>
+        </div>
 
-        {error && <p role="alert" className="mt-3 text-sm text-rose-300">{error}</p>}
+        {error && (
+          <p role="alert" className="mt-3 text-xs font-medium text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
+            {error}
+          </p>
+        )}
 
         <div className="mt-5 flex justify-end gap-2">
-          <button type="button" onClick={onCancel} disabled={busy} className="h-10 px-4 rounded-lg border border-slate-600 text-sm text-slate-200">Cancel</button>
-          <button type="submit" disabled={busy} className="h-10 px-4 rounded-lg bg-emerald-600 text-sm font-semibold text-white disabled:opacity-60">
+          <button type="button" onClick={onCancel} disabled={busy} className="btn-outline h-9 px-4 text-xs">
+            Cancel
+          </button>
+          <button type="submit" disabled={busy} className="btn-accent h-9 px-4 text-xs">
             {busy ? 'Uploading...' : 'Submit and close need'}
           </button>
         </div>
