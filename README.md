@@ -175,7 +175,7 @@ Copy `.env.example` to `.env`. Never commit `.env`; it is git-ignored.
 
 The server and frontend ship as one Node process. The target host must run Node 22, allow WebSockets, and be able to reach Firebase and Google APIs.
 
-> Deploy with the included `Dockerfile` or `render.yaml`. See [RUNBOOK.md](RUNBOOK.md). Data is held in server memory today, so do not use it for real data yet. See [PRODUCTION_READINESS.md](PRODUCTION_READINESS.md).
+> Deploy with the included `Dockerfile` or `render.yaml`. See [RUNBOOK.md](RUNBOOK.md). Production persists data to Firestore and photos to Cloud Storage and must run as a single instance. See [PRODUCTION_READINESS.md](PRODUCTION_READINESS.md).
 
 Recommended target: **Google Cloud Run** with Firebase Hosting or a CDN in front for static files. Run a single instance until the in-memory state listed in the readiness report is moved to a shared store.
 
@@ -202,7 +202,7 @@ Unit tests exist for triage logic and Firestore validation in `frontend/src`. A 
 ## Roadmap
 
 - [ ] Update deploy files, CI and docs to the Node and Firebase stack
-- [ ] Persist all application data in Firestore instead of process memory
+- [x] Persist application data in Firestore and photos in Cloud Storage (single instance)
 - [ ] Shared rate limiting and scheduled offer expiry for multi-instance scaling
 - [ ] Measure Gemini extraction accuracy on the labelled holdout set
 - [ ] Pilot with a real NGO and publish results

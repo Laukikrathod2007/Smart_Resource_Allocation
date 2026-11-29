@@ -42,6 +42,15 @@ import {
   verifyTwilioSignature,
 } from './server/dispatch.js';
 import { metricsSummary, requestRows, rowsToCsv } from './server/metrics.js';
+import {
+  initPersistence,
+  isEnabled as persistenceEnabled,
+  loadStore,
+  loadUpload,
+  saveUploadAsync,
+  startFlushLoop,
+  stopAndFlush,
+} from './server/persistence.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -52,10 +61,12 @@ const PHONE_RE = /^\+?\d{8,15}$/;
 const WHATSAPP_RE = /^\+\d{8,15}$/;
 
 let firebaseAdminApp = null;
+let firebaseConfig = null;
 try {
   const fbConfigPath = path.join(__dirname, 'firebase-applet-config.json');
   if (fs.existsSync(fbConfigPath)) {
     const fbConfig = JSON.parse(fs.readFileSync(fbConfigPath, 'utf8'));
+    firebaseConfig = fbConfig;
     if (fbConfig?.projectId && fbConfig.projectId !== 'remixed-project-id') {
       firebaseAdminApp = getFirebaseAdminApps().length
         ? getFirebaseAdminApp()
@@ -232,6 +243,7 @@ function saveUploadBuffer(buf) {
   if (!kind) throw new Error('only JPEG, PNG or WebP images are accepted');
   const name = `${crypto.randomBytes(16).toString('hex')}.${kind.ext}`;
   store.uploads.set(name, { buffer: buf, mediaType: kind.mediaType });
+  saveUploadAsync(name, buf, kind.mediaType);
   return name;
 }
 
@@ -288,7 +300,7 @@ app.get('/health', (_req, res) => {
   }
   res.json({
     status: 'ok',
-    database: 'in-memory',
+    database: persistenceEnabled() ? 'firestore' : 'in-memory (not persisted)',
     ai_provider: provider,
     version: VERSION,
   });
@@ -735,12 +747,13 @@ app.post('/uploads', OPERATORS, uploadMiddleware.single('file'), (req, res) => {
   }
 });
 
-app.get('/uploads/:name', OPERATORS, (req, res) => {
+app.get('/uploads/:name', OPERATORS, async (req, res) => {
   const name = req.params.name;
   if (!/^[0-9a-f]{32}\.(jpg|png|webp)$/.test(name)) {
     return res.status(404).json({ detail: 'Not found' });
   }
-  const found = store.uploads.get(name);
+  let found = store.uploads.get(name);
+  if (!found) found = await loadUpload(name);
   if (!found) return res.status(404).json({ detail: 'Not found' });
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Content-Type', found.mediaType);
@@ -846,16 +859,41 @@ app.post('/seed', ADMINS, (_req, res) => {
   res.json({ message: `Added ${added} demo volunteers`, added });
 });
 
-// Boot store + background sweeper
-bootstrapStore();
-if (settings.offerSweepSeconds > 0) {
-  setInterval(() => {
-    try {
-      expireStaleOffers();
-    } catch (err) {
-      console.error('[SmartResource] Offer sweep error:', err);
+// Load persisted data, seed, and start the background sweeper. Runs before the server listens.
+async function bootData() {
+  const wanted = (process.env.PERSISTENCE || (settings.isProduction ? 'firestore' : 'off')).toLowerCase();
+  if (wanted === 'firestore') {
+    const ok = initPersistence({
+      projectId: firebaseConfig?.projectId,
+      databaseId: firebaseConfig?.firestoreDatabaseId,
+      storageBucket: process.env.STORAGE_BUCKET || firebaseConfig?.storageBucket,
+    });
+    if (!ok) {
+      console.error('[SmartResource] FATAL: persistence requested but no Firebase project id found.');
+      process.exit(1);
     }
-  }, settings.offerSweepSeconds * 1000).unref();
+    try {
+      const { loaded } = await loadStore();
+      console.log(`[SmartResource] Loaded ${loaded} records from Firestore`);
+    } catch (err) {
+      // Starting empty would reuse ids and overwrite real data, so stop instead.
+      console.error('[SmartResource] FATAL: could not load data from Firestore:', err.message);
+      process.exit(1);
+    }
+  } else {
+    console.warn('[SmartResource] Persistence is OFF: data is lost on restart.');
+  }
+  bootstrapStore();
+  startFlushLoop();
+  if (settings.offerSweepSeconds > 0) {
+    setInterval(() => {
+      try {
+        expireStaleOffers();
+      } catch (err) {
+        console.error('[SmartResource] Offer sweep error:', err);
+      }
+    }, settings.offerSweepSeconds * 1000).unref();
+  }
 }
 
 // Frontend serving (Vite middleware in dev, static dist in prod)
@@ -864,6 +902,7 @@ const frontendRoot = path.resolve(__dirname, 'frontend');
 const distDir = path.resolve(frontendRoot, 'dist');
 
 async function startServer() {
+  await bootData();
   if (/^https?:\/\/(127\.0\.0\.1|localhost):8000\/?$/i.test(process.env.VITE_API_BASE_URL || '')) {
     delete process.env.VITE_API_BASE_URL;
   }
@@ -899,9 +938,11 @@ async function startServer() {
     if (shuttingDown) return;
     shuttingDown = true;
     console.log(`[SmartResource] ${signal} received, shutting down`);
-    httpServer.close(() => process.exit(0));
+    httpServer.close(() => {
+      stopAndFlush().finally(() => process.exit(0));
+    });
     httpServer.closeIdleConnections?.();
-    setTimeout(() => process.exit(1), 10_000).unref();
+    setTimeout(() => process.exit(1), 15_000).unref();
   };
   process.on('SIGTERM', () => shutdown('SIGTERM'));
   process.on('SIGINT', () => shutdown('SIGINT'));

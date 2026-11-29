@@ -35,5 +35,7 @@ Also set `CORS_ORIGINS`, `ROOT_ADMIN_EMAIL` (the Firebase account that becomes a
 ## Rollback
 Redeploy the previous image or revision (Cloud Run: Revisions, route traffic. Render: Deploys, Rollback).
 
-## Known limit
-All users, volunteers, incidents and tasks are stored in server memory and are lost on restart. Do not use for real data until this is fixed.
+## Data
+In production the app loads users, volunteers, incidents and tasks from Firestore (collections prefixed `srv_`) at start, saves changes every 2 seconds, and saves again on shutdown. Proof photos go to Cloud Storage under `uploads/`. The service account running the app needs Cloud Datastore User and Storage Object Admin on the bucket. A hard crash can lose up to 2 seconds of changes. Run one instance only: two would overwrite each other. The `srv_` collections are closed to browsers by `firestore.rules` and only the server (Admin SDK) can use them.
+
+If the server exits at start with `could not load data from Firestore`, fix credentials or permissions. It refuses to start empty so it cannot overwrite real data.

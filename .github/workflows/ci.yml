@@ -19,10 +19,11 @@ jobs:
           cache: npm
       - run: npm install --no-audit --no-fund
       - run: npm run lint
+      - run: npm test
       - run: npm run build
       - name: Server boots and answers /health
         env:
-          NODE_ENV: production
+          NODE_ENV: production`n          PERSISTENCE: "off"
           PORT: "3999"
           JWT_SECRET: ci-only-jwt-secret-0123456789abcdef0123456789
           PHONE_HASH_SECRET: ci-only-phone-secret-0123456789abcdef012345
