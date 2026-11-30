@@ -63,3 +63,7 @@ DECISIONS.md
 docs/*.md
 security_spec.md
 SmartResource_Project_Documentation.docx
+
+# Service account keys (never commit)
+*firebase-adminsdk*.json
+serviceAccount*.json
