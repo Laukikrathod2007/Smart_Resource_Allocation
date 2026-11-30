@@ -1,21 +1,4 @@
-<div align="center">
 
-<img src="docs/assets/banner.svg" alt="SmartResource - built by Laukik" width="100%" />
-
-<br/>
-
-<img src="docs/assets/logo.png" alt="SmartResource logo" width="120" />
-
-**AI-assisted resource allocation and volunteer dispatch for NGOs and disaster response teams**
-
-![Node](https://img.shields.io/badge/node-22-339933?logo=node.js&logoColor=white)
-![React](https://img.shields.io/badge/react-19-61DAFB?logo=react&logoColor=black)
-![Firebase](https://img.shields.io/badge/firebase-auth%20%2B%20firestore-FFCA28?logo=firebase&logoColor=black)
-![AI](https://img.shields.io/badge/AI-Gemini-4285F4?logo=google&logoColor=white)
-![License](https://img.shields.io/badge/license-MIT-blue)
-
-</div>
----
 
 ## Overview
 
@@ -100,5 +83,23 @@ Released under the [MIT License](LICENSE).
 <div align="center">
 
 <sub>Designed and built by <b>Laukik</b></sub>
+
+</div>
+
+<div align="center">
+
+<img src="docs/assets/banner.svg" alt="SmartResource - built by Laukik" width="100%" />
+
+<br/>
+
+<img src="docs/assets/logo.png" alt="SmartResource logo" width="120" />
+
+**AI-assisted resource allocation and volunteer dispatch for NGOs and disaster response teams**
+
+![Node](https://img.shields.io/badge/node-22-339933?logo=node.js&logoColor=white)
+![React](https://img.shields.io/badge/react-19-61DAFB?logo=react&logoColor=black)
+![Firebase](https://img.shields.io/badge/firebase-auth%20%2B%20firestore-FFCA28?logo=firebase&logoColor=black)
+![AI](https://img.shields.io/badge/AI-Gemini-4285F4?logo=google&logoColor=white)
+![License](https://img.shields.io/badge/license-MIT-blue)
 
 </div>
