@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Mic, MicOff, PhoneOff, Radio, Send, Sparkles, X } from 'lucide-react';
+import { resolveApiBaseUrl } from '../utils/triage';
 
 function float32ToPcm16Base64(float32) {
   const pcm16 = new Int16Array(float32.length);
@@ -188,8 +189,11 @@ export default function LiveVoiceCopilot({ open, onClose, authToken, onSendTrans
         }
       }
 
-      const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const wsUrl = `${proto}//${window.location.host}/live?token=${encodeURIComponent(authToken)}`;
+      // Use the API host when the frontend is deployed separately from the server (e.g. on Vercel).
+      const apiBase = resolveApiBaseUrl(import.meta.env.VITE_API_BASE_URL);
+      const target = apiBase ? new URL(apiBase) : window.location;
+      const proto = target.protocol === 'https:' ? 'wss:' : 'ws:';
+      const wsUrl = `${proto}//${target.host}/live?token=${encodeURIComponent(authToken)}`;
       const ws = new WebSocket(wsUrl);
       wsRef.current = ws;
 
