@@ -58,6 +58,7 @@ export const settings = {
   accessTokenMinutes: readInt('ACCESS_TOKEN_EXPIRE_MINUTES', 30),
   isProduction,
   phoneHashSecret: phoneHashSecret || jwtSecret,
+  sweepSecret: (process.env.SWEEP_SECRET || '').trim(),
   rootAdminEmail: (process.env.ROOT_ADMIN_EMAIL || '').trim().toLowerCase(),
   firebaseDefaultRole,
   corsOrigins: rawCors.split(',').map((o) => o.trim()).filter(Boolean),

@@ -43,6 +43,7 @@ import {
 } from './server/dispatch.js';
 import { metricsSummary, requestRows, rowsToCsv } from './server/metrics.js';
 import {
+  flushStore,
   initPersistence,
   isEnabled as persistenceEnabled,
   loadStore,
@@ -120,6 +121,23 @@ app.use((req, res, next) => {
   res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, X-Chatbot-Secret, X-Request-ID');
   res.setHeader('Access-Control-Expose-Headers', 'X-Request-ID');
   if (req.method === 'OPTIONS') return res.sendStatus(204);
+  return next();
+});
+
+// Save to Firestore BEFORE answering any request that may change data. On scale-to-zero hosts the CPU
+// is throttled once a response is sent, so a later background save could stall or be lost.
+app.use((req, res, next) => {
+  const mutating = req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'OPTIONS';
+  if (!mutating || !persistenceEnabled()) return next();
+  const originalEnd = res.end.bind(res);
+  res.end = (...args) => {
+    res.end = originalEnd;
+    const cap = new Promise((resolve) => setTimeout(resolve, 5000));
+    Promise.race([flushStore(), cap])
+      .catch((err) => console.error('[SmartResource] flush error:', err.message))
+      .finally(() => originalEnd(...args));
+    return res;
+  };
   return next();
 });
 
@@ -825,6 +843,19 @@ app.put('/volunteers/:volunteerId/whatsapp', OPERATORS, (req, res) => {
   volunteer.whatsapp = cleaned;
   volunteer.phone_hash = digest;
   return res.json(serializeVolunteer(volunteer));
+});
+
+// Called by Cloud Scheduler (or any cron) when the app scales to zero and its own timer cannot run.
+app.post('/internal/sweep', (req, res) => {
+  const secret = settings.sweepSecret;
+  const given = String(req.header('X-Sweep-Secret') || '');
+  const a = Buffer.from(given);
+  const b = Buffer.from(secret);
+  if (!secret || a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+    return res.status(401).json({ detail: 'Not authorised' });
+  }
+  expireStaleOffers();
+  return res.json({ ok: true });
 });
 
 app.post('/tasks/expire-offers', OPERATORS, (_req, res) => {

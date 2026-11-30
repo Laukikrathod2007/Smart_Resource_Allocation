@@ -1,5 +1,9 @@
 <div align="center">
 
+<img src="docs/assets/banner.svg" alt="SmartResource - built by Laukik" width="100%" />
+
+<br/>
+
 <img src="docs/assets/logo.png" alt="SmartResource logo" width="120" />
 
 **AI-assisted resource allocation and volunteer dispatch for NGOs and disaster response teams**
@@ -11,7 +15,7 @@
 ![License](https://img.shields.io/badge/license-MIT-blue)
 
 </div>
-
+---
 
 ## Overview
 
@@ -97,9 +101,4 @@ Released under the [MIT License](LICENSE).
 
 <sub>Designed and built by <b>Laukik</b></sub>
 
-<img src="docs/assets/banner.svg" alt="SmartResource - built by Laukik" width="100%" />
-
-<br/>
-
 </div>
-

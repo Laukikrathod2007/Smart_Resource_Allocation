@@ -32,6 +32,7 @@ before(async () => {
       BOOTSTRAP_ADMIN_PASSWORD: '',
       CHATBOT_WEBHOOK_SECRET: '',
       RATE_LIMIT_PER_MINUTE: '5',
+      SWEEP_SECRET: 's'.repeat(32),
     },
     stdio: 'ignore',
   });
@@ -109,4 +110,13 @@ test('login is rate limited', async () => {
     if (res.status === 429) limited = true;
   }
   assert.ok(limited);
+});
+
+test('internal sweep endpoint needs the shared secret', async () => {
+  const none = await post('/internal/sweep', {});
+  assert.equal(none.status, 401);
+  const wrong = await post('/internal/sweep', {}, { 'X-Sweep-Secret': 'x'.repeat(32) });
+  assert.equal(wrong.status, 401);
+  const ok = await post('/internal/sweep', {}, { 'X-Sweep-Secret': 's'.repeat(32) });
+  assert.equal(ok.status, 200);
 });

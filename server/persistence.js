@@ -15,7 +15,7 @@ const BATCH_LIMIT = 400;
 let db = null;
 let bucket = null;
 let timer = null;
-let flushing = false;
+let chain = Promise.resolve();
 const lastWritten = Object.fromEntries(COLLECTIONS.map((c) => [c, new Map()]));
 
 export function isEnabled() {
@@ -61,9 +61,7 @@ export async function loadStore() {
   return { loaded };
 }
 
-export async function flushStore() {
-  if (!db || flushing) return 0;
-  flushing = true;
+async function doFlush() {
   let written = 0;
   try {
     for (const name of COLLECTIONS) {
@@ -85,10 +83,16 @@ export async function flushStore() {
     }
   } catch (err) {
     console.error('[SmartResource] Persistence flush failed, will retry:', err.message);
-  } finally {
-    flushing = false;
   }
   return written;
+}
+
+/** Saves changed records. Calls queue up, so a change made during a flush is saved by the next one. */
+export function flushStore() {
+  if (!db) return Promise.resolve(0);
+  const run = chain.then(doFlush);
+  chain = run.catch(() => 0);
+  return run;
 }
 
 export function startFlushLoop(intervalMs = 2000) {
@@ -102,7 +106,6 @@ export function startFlushLoop(intervalMs = 2000) {
 export async function stopAndFlush() {
   if (timer) clearInterval(timer);
   timer = null;
-  while (flushing) await new Promise((r) => setTimeout(r, 50));
   return flushStore();
 }
 
