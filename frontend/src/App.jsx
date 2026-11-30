@@ -1,26 +1,26 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import axios from 'axios';
 import { onAuthStateChanged } from 'firebase/auth';
 import { motion as Motion } from 'framer-motion';
 import { Menu, Mic, RefreshCw } from 'lucide-react';
 
 import Sidebar from './components/Sidebar';
-import ImpactFlowLanding from './components/EcoAllocLanding';
-import DashboardPage from './components/DashboardPage';
-import IncidentsPage from './components/IncidentsPage';
-import MapView from './components/MapView';
-import VolunteerList from './components/VolunteerList';
-import AssignmentsPage from './components/AssignmentsPage';
-import ReportPage from './components/ReportPage';
-import AIAgentPage from './components/AIAgentPage';
-import FieldIntelligencePage from './components/FieldIntelligencePage';
-import AnalyticsPage from './components/AnalyticsPage';
-import UserManualPage from './components/UserManualPage';
-import PredictiveIntelligencePage from './components/PredictiveIntelligencePage';
+const ImpactFlowLanding = lazy(() => import('./components/EcoAllocLanding'));
+const DashboardPage = lazy(() => import('./components/DashboardPage'));
+const IncidentsPage = lazy(() => import('./components/IncidentsPage'));
+const MapView = lazy(() => import('./components/MapView'));
+const VolunteerList = lazy(() => import('./components/VolunteerList'));
+const AssignmentsPage = lazy(() => import('./components/AssignmentsPage'));
+const ReportPage = lazy(() => import('./components/ReportPage'));
+const AIAgentPage = lazy(() => import('./components/AIAgentPage'));
+const FieldIntelligencePage = lazy(() => import('./components/FieldIntelligencePage'));
+const AnalyticsPage = lazy(() => import('./components/AnalyticsPage'));
+const UserManualPage = lazy(() => import('./components/UserManualPage'));
+const PredictiveIntelligencePage = lazy(() => import('./components/PredictiveIntelligencePage'));
 import { createTranslator, DEFAULT_LANG } from './i18n';
-import AuthPage from './components/AuthPage';
-import ChatbotPopup from './components/ChatbotPopup';
-import LiveVoiceCopilot from './components/LiveVoiceCopilot';
+const AuthPage = lazy(() => import('./components/AuthPage'));
+const ChatbotPopup = lazy(() => import('./components/ChatbotPopup'));
+const LiveVoiceCopilot = lazy(() => import('./components/LiveVoiceCopilot'));
 import ProofDialog from './components/ProofDialog';
 import IntroVideoSplash from './components/IntroVideoSplash';
 import { computeDashboardStats, computeImpactMetrics, filterIncidents, resolveApiBaseUrl } from './utils/triage';
@@ -65,6 +65,14 @@ const TAB_ACCESS = {
   agent: ['admin', 'operator'],
   intelligence: ['admin', 'operator', 'viewer'],
 };
+
+function PageLoader() {
+  return (
+    <div className="flex min-h-[40vh] items-center justify-center" role="status" aria-label="Loading">
+      <div className="h-8 w-8 animate-spin rounded-full border-2 border-zinc-300 border-t-zinc-700" />
+    </div>
+  );
+}
 
 function App() {
   const [showLanding, setShowLanding] = useState(true);
@@ -546,7 +554,7 @@ function App() {
 
   if (showLanding) {
     return (
-      <>
+      <Suspense fallback={<PageLoader />}>
         <IntroVideoSplash visible={!introDone} onComplete={() => setIntroDone(true)} />
         <ImpactFlowLanding
           onEnter={() => {
@@ -554,12 +562,13 @@ function App() {
             setShowLanding(false);
           }}
         />
-      </>
+      </Suspense>
     );
   }
 
   if (!authToken || !currentUser) {
     return (
+      <Suspense fallback={<PageLoader />}>
       <AuthPage
         email={email}
         password={password}
@@ -571,6 +580,7 @@ function App() {
         loading={authLoading}
         error={authError}
       />
+      </Suspense>
     );
   }
 
@@ -668,6 +678,7 @@ function App() {
           transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
           className="pb-20"
         >
+          <Suspense fallback={<PageLoader />}>
           {visibleTab === 'dashboard' && (
             <DashboardPage
               incidents={incidents}
@@ -836,9 +847,11 @@ function App() {
             <AnalyticsPage impactMetrics={impactMetrics} pilotMetrics={pilotMetrics} onExportCsv={canOperate ? exportRequestsCsv : null} />
           )}
           {visibleTab === 'manual' && <UserManualPage />}
+          </Suspense>
         </Motion.div>
       </main>
 
+      <Suspense fallback={null}>
       {canOperate && (
         <ChatbotPopup open={chatbotOpen} onToggle={() => setChatbotOpen((v) => !v)} onIncidentLogged={fetchData} />
       )}
@@ -855,6 +868,8 @@ function App() {
           }}
         />
       )}
+
+      </Suspense>
 
       {proofTaskId !== null && (
         <ProofDialog taskId={proofTaskId} onCancel={() => setProofTaskId(null)} onSubmit={submitTaskProof} />

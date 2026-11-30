@@ -84,10 +84,12 @@ app.set('trust proxy', Number.parseInt(process.env.TRUST_PROXY_HOPS || '1', 10))
 app.use(
   helmet({
     // The SPA loads Maps, Firebase, Google Fonts and map tiles, so a strict CSP is set per deployment.
-    // Enable it with CSP_ENABLED=true after testing against your domains.
-    contentSecurityPolicy: process.env.CSP_ENABLED === 'true'
+    // CSP_ENABLED=report-only logs violations in the browser console without blocking anything.
+    // Use CSP_ENABLED=enforce once the console is clean on your domains.
+    contentSecurityPolicy: ['true', 'enforce', 'report-only'].includes(process.env.CSP_ENABLED)
       ? {
           useDefaults: true,
+          reportOnly: process.env.CSP_ENABLED === 'report-only',
           directives: {
             'script-src': ["'self'", "'unsafe-inline'", 'https://maps.googleapis.com', 'https://www.gstatic.com', 'https://apis.google.com'],
             'img-src': ["'self'", 'data:', 'blob:', 'https:'],
