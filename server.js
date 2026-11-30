@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import express from 'express';
-import { getApp as getFirebaseAdminApp, getApps as getFirebaseAdminApps, initializeApp as initFirebaseAdmin } from 'firebase-admin/app';
+import { cert, getApp as getFirebaseAdminApp, getApps as getFirebaseAdminApps, initializeApp as initFirebaseAdmin } from 'firebase-admin/app';
 import { getAuth as getFirebaseAdminAuth } from 'firebase-admin/auth';
 import jwt from 'jsonwebtoken';
 import helmet from 'helmet';
@@ -61,6 +61,24 @@ const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 const PHONE_RE = /^\+?\d{8,15}$/;
 const WHATSAPP_RE = /^\+\d{8,15}$/;
 
+// Hosts without Google Application Default Credentials (for example Vercel) need a service account.
+// Set FIREBASE_SERVICE_ACCOUNT to the key JSON, or to that JSON base64-encoded. Never commit the key.
+function readServiceAccount() {
+  const raw = (process.env.FIREBASE_SERVICE_ACCOUNT || '').trim();
+  if (!raw) return null;
+  try {
+    const json = raw.startsWith('{') ? raw : Buffer.from(raw, 'base64').toString('utf8');
+    const parsed = JSON.parse(json);
+    if (!parsed.client_email || !parsed.private_key) throw new Error('missing client_email or private_key');
+    return parsed;
+  } catch (err) {
+    console.error('[SmartResource] FATAL: FIREBASE_SERVICE_ACCOUNT is not valid:', err.message);
+    process.exit(1);
+    return null;
+  }
+}
+const firebaseServiceAccount = readServiceAccount();
+
 let firebaseAdminApp = null;
 let firebaseConfig = null;
 try {
@@ -71,7 +89,10 @@ try {
     if (fbConfig?.projectId && fbConfig.projectId !== 'remixed-project-id') {
       firebaseAdminApp = getFirebaseAdminApps().length
         ? getFirebaseAdminApp()
-        : initFirebaseAdmin({ projectId: fbConfig.projectId });
+        : initFirebaseAdmin({
+            projectId: fbConfig.projectId,
+            ...(firebaseServiceAccount ? { credential: cert(firebaseServiceAccount) } : {}),
+          });
     }
   }
 } catch (err) {
